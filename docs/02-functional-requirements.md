@@ -19,7 +19,7 @@
 - FR-4.1 Key fields: `{field_name, value, bbox, page, confidence, source_model}`
   (document_id, date_issue, date_due, purchase_order_id, terms, currency, sender/recipient name/address, vendor_phone, sender_vat_id, tax_name, tax_amount, amount_total_base, amount_total_tax, amount_due, …).
 - FR-4.2 Line items table (description, qty, unit price, amount).
-- FR-4.3 Overlay viewer: click a field → highlight bbox on page.
+- FR-4.3 Overlay viewer: click a field → highlight bbox on page. Per model, deliver the two outputs shown in `desired_output/`: (a) **key-value JSON** and (b) **annotated image** (label + boundary box + confidence score).
 - FR-4.4 Show raw JSON tab and latency/model metadata.
 - FR-4.5 **Validation & warnings** (computed after extraction, shown as badges next to fields and a summary banner):
   - `amount_total_base + tax_amount ≈ amount_total_tax` (tolerance 0.01)
