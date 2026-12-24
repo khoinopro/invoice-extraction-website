@@ -16,6 +16,7 @@ Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields 
 | [09-integrations.md](09-integrations.md) | Supabase/S3, OCR, export, webhooks |
 | [10-build-plan-and-milestones.md](10-build-plan-and-milestones.md) | Phased roadmap |
 | [11-acceptance-and-testing.md](11-acceptance-and-testing.md) | Test strategy, metrics, definition of done |
+| [12-agent-harness.md](12-agent-harness.md) | AI-assisted workflow: context, tools, verification, observability, guardrails |
 
 ## Existing assets (in workspace)
 | Model | Weights | Notebook | Type |
