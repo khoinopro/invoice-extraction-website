@@ -18,7 +18,7 @@ erDiagram
 | `documents` | id, user_id, filename, storage_path, page_count, status, created_at |
 | `pages` | id, document_id, page_no, image_path, width, height |
 | `jobs` | id, document_id, model (`gemma4|qwen3vl|layoutlmv3|yolov8x`), model_version, status, error, started_at, finished_at, latency_ms |
-| `extraction_results` | id, job_id, raw_output (jsonb), final_json (jsonb), overlay_path |
+| `extraction_results` | id, job_id, raw_output (jsonb), final_json (jsonb), warnings (jsonb: `[{rule, severity, field, message}]`), overlay_path |
 | `fields` | id, result_id, name, value, normalized_value, page_no, bbox (jsonb `[x0,y0,x1,y1]`), confidence, verified |
 | `line_items` | id, result_id, row_no, description, quantity, unit_price, amount, bbox |
 | `corrections` | id, field_id, old_value, new_value, user_id, created_at (training feedback) |

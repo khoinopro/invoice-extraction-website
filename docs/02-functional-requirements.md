@@ -21,6 +21,13 @@
 - FR-4.2 Line items table (description, qty, unit price, amount).
 - FR-4.3 Overlay viewer: click a field → highlight bbox on page.
 - FR-4.4 Show raw JSON tab and latency/model metadata.
+- FR-4.5 **Validation & warnings** (computed after extraction, shown as badges next to fields and a summary banner):
+  - `amount_total_base + tax_amount ≈ amount_total_tax` (tolerance 0.01)
+  - `sum(line_items.amount) ≈ amount_total_base`
+  - `quantity × unit_price ≈ amount` per line item
+  - `amount_due ≤ amount_total_tax`; `date_due ≥ date_issue`
+  - required fields missing (`document_id`, `date_issue`, `amount_total_tax`) or low confidence (< 0.5)
+  - Warnings are stored in `extraction_results.warnings` (jsonb) and re-evaluated after the user edits a value.
 
 ## FR-5 Review & correction
 - Edit value, redraw bbox, mark `verified`. Corrections stored for future fine-tuning.

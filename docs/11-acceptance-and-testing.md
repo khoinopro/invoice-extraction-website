@@ -20,6 +20,7 @@
 - [ ] Field F1 not lower than the notebook baseline by > 2 points.
 - [ ] p95 latency within targets in 03.
 - [ ] CSV/JSON export works.
+- [ ] Inconsistent amounts (e.g. base + tax ≠ total, line items ≠ base) show a visible warning; editing the value re-runs validation (FR-4.5).
 
 ## Definition of done
 Code reviewed, tests green in CI, docs updated, deployed to staging, manually verified with 10 unseen invoices.
