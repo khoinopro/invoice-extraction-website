@@ -66,7 +66,7 @@ Bbox is **kept** — it is needed for the annotated-image output and the click-t
 |---|---|---|
 | YOLOv8x | pixels of the input image (`xyxy`) | `x/W`, `y/H` |
 | LayoutLMv3 | `box_2d` on a **0–1000** grid (LayoutLM normalization) | `v/1000` |
-| Qwen3-VL / Gemma4 | model-specific (to be confirmed from notebooks; commonly 0–1000 or pixels) | adapter documents and converts |
+| Qwen3-VL / Gemma4 | Model asks for `[x1,y1,x2,y2]`, then **OCR refinement (RapidOCR) snaps each box to the matched OCR line, so the final bbox is in pixels of the original page image** (raw model box kept as `_bbox_model_raw`; unmatched boxes stay raw/unverified) | `x/W`, `y/H`; flag boxes with no OCR match as low-confidence |
 
 - **Canonical = `[x0, y0, x1, y1]` floats in 0–1, relative to the page image.** Resolution-independent; the UI multiplies by displayed width/height. `pages.width/height` store the pixel size for exports.
 - Keep the model's original bbox in `raw_output` for debugging.
@@ -83,17 +83,17 @@ Ground truth and the Gemma4/Qwen3-VL output follow the DocILE layout. The websit
 ```json
 {
   "field_extractions": [
-    {"text": "CPI007556576", "fieldtype": "document_id", "line_item_id": null, "bbox": [0.325,0.068,0.476,0.082], "page": 0, "score": 0.98}
+    {"text": "CPI007556576", "fieldtype": "document_id", "line_item_id": null, "bbox": [0.325,0.068,0.476,0.082], "page": 1, "score": 0.98}
   ],
   "line_item_extractions": [
-    {"text": "1.0", "fieldtype": "item_quantity", "line_item_id": 0, "bbox": null, "page": 0, "score": null}
+    {"text": "1.0", "fieldtype": "item_quantity", "line_item_id": 0, "bbox": null, "page": 1, "score": null}
   ],
   "line_item_headers": [],
   "metadata": {"cluster_id": null, "currency": "cad", "document_type": "tax_invoice", "language": "eng"}
 }
 ```
 - Key for matching/evaluating = `(fieldtype, line_item_id)`; `line_item_id` is `null` for general fields and `0, 1, 2…` per table row.
-- `bbox`, `page`, `score` are optional (Gemma4/Qwen3-VL may omit bbox; the OCR bbox-refinement step fills it in).
+- `bbox`, `page` (**1-based**, as in the notebooks), `score` are optional. Gemma4/Qwen3-VL emit `score: null` (no confidence) — the adapter fills `score` from the OCR match score (`_ocr_match_score`) or leaves it null and the UI shows "n/a".
 - Only the 18 + 6 fields are evaluated; extra keys (`order_id`, `payment_method`, `bank_num`, `tax_rate`, `currency`, `language`, `document_type`) are kept in `metadata`/raw output but not scored.
 - Mapping: internal `fields[*].label/text` ↔ `fieldtype/text`; `line_items[row]` ↔ `line_item_id = row-1`.
 
