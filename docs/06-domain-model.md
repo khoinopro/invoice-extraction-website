@@ -76,7 +76,53 @@ Bbox is **kept** — it is needed for the annotated-image output and the click-t
 1. **General fields**: keep one detection per label (highest confidence, outside the table area). Exception: multi-line values (addresses) may merge several lines. E.g. `amount_total_tax` appears 4× in the YOLO sample, one of them a line-item value (`66.99`).
 2. **Line-item fields**: group detections into rows by y-overlap, then one object per row. Rows with fewer than 2 fields are discarded or flagged.
 3. Drop detections below confidence threshold (default 0.25) but keep them in `raw_output`.
-4. Normalize amounts (`$301.30` → `301.30`), dates, phones; then run validation (FR-4.5).
+4. Normalize values per the rules below, then run validation (FR-4.5).
+
+## Ground-truth format (DocILE) — export & evaluation format
+Ground truth and the Gemma4/Qwen3-VL output follow the DocILE layout. The website's internal JSON (above) can be converted to/from it with `to_docile()` / `from_docile()`, so the same evaluator scores all 4 models.
+```json
+{
+  "field_extractions": [
+    {"text": "CPI007556576", "fieldtype": "document_id", "line_item_id": null, "bbox": [0.325,0.068,0.476,0.082], "page": 0, "score": 0.98}
+  ],
+  "line_item_extractions": [
+    {"text": "1.0", "fieldtype": "item_quantity", "line_item_id": 0, "bbox": null, "page": 0, "score": null}
+  ],
+  "line_item_headers": [],
+  "metadata": {"cluster_id": null, "currency": "cad", "document_type": "tax_invoice", "language": "eng"}
+}
+```
+- Key for matching/evaluating = `(fieldtype, line_item_id)`; `line_item_id` is `null` for general fields and `0, 1, 2…` per table row.
+- `bbox`, `page`, `score` are optional (Gemma4/Qwen3-VL may omit bbox; the OCR bbox-refinement step fills it in).
+- Only the 18 + 6 fields are evaluated; extra keys (`order_id`, `payment_method`, `bank_num`, `tax_rate`, `currency`, `language`, `document_type`) are kept in `metadata`/raw output but not scored.
+- Mapping: internal `fields[*].label/text` ↔ `fieldtype/text`; `line_items[row]` ↔ `line_item_id = row-1`.
+
+## Normalization rules (applied to model text before saving / scoring)
+These match the ground-truth conventions used when labelling.
+| Type | Rule |
+|---|---|
+| Dates (`date_issue`, `date_due`) | Default `m/d/yyyy` with no leading zeros (`04-feb-25` → `2/4/2025`); strip time of day. **Exception vendors** (ASB Truck, Auto Body Glass, AZ Towing, Autotrim): `YYYY-MM-DD`. |
+| Money / numbers | Raw number only: strip `$` and `%`. **Keep** thousands commas (`1,159.20`). Never round; keep trailing decimals (`145.00000`, `1.0`). |
+| Text | Replace line breaks with a space (exception vendors above keep `\n` in addresses, names, descriptions). Strip trailing punctuation. |
+| Addresses | Full address: street or PO Box + city + province + postal code; exclude only the company name. |
+| Phone (`vendor_phone`) | Any sender/vendor phone; strip `ext.` |
+| Taxes | Final document tax total → `amount_total_tax`. `tax_amount` is only a per-line-item tax. `sender_vat_id` often follows `#` or contains `RT`. |
+| Entities | Never swap sender and recipient. `recipient_delivery_name` may be a store code (e.g. `RS67875`). |
+| Line items | Group by `line_item_id` starting at 0; check `qty × amount ≈ total`; stop at subtotals; `item_uom` (EA, Each, HRS, RL); part numbers/SKUs go in `item_code`, not `item_description`. |
+| `purchase_order_id` | Short (`LO-961`), 5-digit or long (`TPT031425AC`). Generic zero-padded sequence (e.g. `mc000061079`) → keep last 5 digits. |
+
+**Vendor-specific rules** (kept as config, `normalizer/vendors.yaml`, not hard-coded):
+- ASB Truck: `document_id` is 9 digits starting `623`.
+- Carrier: sender is always "Carrier Truck Centers"; Ship To → `recipient_delivery_*`; `order_id` = last 6 digits of `document_id`.
+- Breadner: `order_id` = last 6 digits of `document_id`; extract `EnviroSC`/`ShopSupp` as line items.
+- Charles Lloyd: PO ID usually `AL`/`LO` + digits; item codes are categories (`LABOUR`, `PARTS`).
+- Bogar: `document_id` = 10 digits zero-padded; PO ID = 5 digits.
+- Fleet Image / Auto Body Glass: lines may lack qty/amount → put the value in `item_amount_total`.
+- Bill's Mobile: sender always "Bill's Mobile Repair"; PO ID 5 digits vs doc ID 6 digits (don't swap).
+
+**Where applied:** Gemma4/Qwen3-VL — the same rules go into the inference prompt *and* the normalizer (the VLM output is trusted less than the rules). YOLOv8x/LayoutLMv3 — normalizer only (they return OCR text as-is).
+
+**Scoring:** compare after normalization (trim, case-insensitive), never on the raw string, so `05/23/2025` vs `5/23/2025` is not an error.
 
 ## Storage layout
 ```
