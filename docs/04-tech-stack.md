@@ -5,7 +5,7 @@
 | Frontend | Next.js (React, TypeScript), Tailwind, `react-pdf`, canvas/SVG overlay | Upload UI + bbox viewer |
 | Backend API | FastAPI (Python) | Same language as models; async; OpenAPI docs |
 | Job queue | Redis + Celery (or ARQ / Supabase queue for MVP) | Async GPU jobs |
-| Inference workers | PyTorch, Transformers, Unsloth (Gemma4/Qwen3VL LoRA), Ultralytics (YOLO), LayoutLMv3 (HF) | Matches notebooks |
+| Inference workers | PyTorch, Transformers, Unsloth (`peft 0.18–0.19`, `bitsandbytes`, `qwen-vl-utils`) for Gemma4/Qwen3-VL LoRA; **6-channel patched Ultralytics** + OpenCV for YOLOv8x Chargrid+RGB; HF `LayoutLMv3ForTokenClassification` (custom `ModelModule`) | Matches `finetuning/` & `demo_notebook/` |
 | VLM serving (later) | vLLM or keep Unsloth in-process | Throughput |
 | PDF render | PyMuPDF | PDF → page images |
 | OCR (per model) | **PaddleOCR** for YOLOv8x and LayoutLMv3; **RapidOCR** for Qwen3-VL and Gemma4 (no Tesseract) | Matches the notebooks; VLMs use OCR for bbox refinement |

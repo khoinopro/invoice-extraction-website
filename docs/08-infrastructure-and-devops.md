@@ -44,8 +44,8 @@ flowchart LR
 
 ## Containers
 - `api` (python-slim, FastAPI) → Render web service.
-- `worker-cpu` (python + torch CPU, ultralytics, transformers, paddleocr) → Render background worker.
-- `worker-gpu` (CUDA base + torch, unsloth, transformers, rapidocr-onnxruntime) → Modal/RunPod.
+- `worker-cpu` (python + torch CPU, **6-channel patched `ultralytics`**, opencv, transformers, `paddleocr`) → Render background worker.
+- `worker-gpu` (CUDA base + torch, `unsloth`, `peft 0.18–0.19`, `bitsandbytes`, `qwen-vl-utils`, `transformers`, `rapidocr-onnxruntime`) → Modal/RunPod.
 - PaddleOCR and RapidOCR live in different images, avoiding dependency conflicts.
 - Images exclude weights; workers pull them at startup into a disk/volume cache.
 
@@ -54,8 +54,12 @@ flowchart LR
 - Queue `gpu` ← jobs with model `gemma4` / `qwen3vl` (Modal worker consumes from Redis, or API calls a Modal web endpoint and Modal writes the result to Supabase).
 
 ## Model weight management
-- Store weights in a private bucket `models/{name}/{version}/`; record versions in a `model_registry` table.
-- Large files (`model.bin` 500 MB, `best.pt` 137 MB) → never in git.
+- Store weights in a private bucket `models/{name}/{version}/`; record versions in a `model_registry` table:
+  - `models/gemma4/final_adapter_v1/` (~165 MB LoRA + tokenizer/processor configs; override local `base_model_name_or_path` at load)
+  - `models/qwen3vl/final_adapter/` (~205 MB LoRA + tokenizer/processor configs)
+  - `models/layoutlmv3/v1/` (`model.bin` ~504 MB + **`label_config.json`**)
+  - `models/yolov8x/v1/` (`best.pt` ~137 MB, 6-channel Chargrid+RGB)
+- Large files (`model.bin` 504 MB, `adapter_model.safetensors` 165–205 MB, `best.pt` 137 MB) → never in git.
 
 ## CI/CD (GitHub Actions)
 1. Lint + type-check (ruff, mypy, eslint, tsc).

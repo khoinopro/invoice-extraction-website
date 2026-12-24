@@ -64,13 +64,21 @@ Bbox is **kept** — it is needed for the annotated-image output and the click-t
 
 | Model | Raw bbox space | Conversion to canonical |
 |---|---|---|
-| YOLOv8x | pixels of the input image (`xyxy`) | `x/W`, `y/H` |
-| LayoutLMv3 | `box_2d` on a **0–1000** grid (LayoutLM normalization) | `v/1000` |
+| YOLOv8x | pixels of the `1280×1664` resized image (`xyxy`) | `x/1280`, `y/1664` (i.e. `x/W`, `y/H`) |
+| LayoutLMv3 | `box_2d` on a **0–1000** grid (LayoutLM normalization, from 300 DPI page) | `v/1000` |
 | Qwen3-VL / Gemma4 | Model asks for `[x1,y1,x2,y2]`, then **OCR refinement (RapidOCR) snaps each box to the matched OCR line, so the final bbox is in pixels of the original page image** (raw model box kept as `_bbox_model_raw`; unmatched boxes stay raw/unverified) | `x/W`, `y/H`; flag boxes with no OCR match as low-confidence |
 
 - **Canonical = `[x0, y0, x1, y1]` floats in 0–1, relative to the page image.** Resolution-independent; the UI multiplies by displayed width/height. `pages.width/height` store the pixel size for exports.
 - Keep the model's original bbox in `raw_output` for debugging.
 - Because LayoutLMv3's 0–1000 grid is a stretch to the page, `x/1000 × W` and `y/1000 × H` map back to pixels (not a square scale).
+
+## Confidence score semantics (per model)
+Each model produces confidence differently (see `evaluate/` and `desired_output/`):
+| Model | Raw confidence source | Threshold | After post-processing |
+|---|---|---|---|
+| **YOLOv8x** | Detector box confidence (`box.conf`) | `≥ 0.25` | Kept as-is per detection |
+| **LayoutLMv3** | Token softmax probability (`max` across overlapping `512/128` windows, first subword only) | `> 0.25` | Spatial token merge (`merge_spatial_tokens`): **mean** of merged token confidences |
+| **Gemma4 / Qwen3-VL** | VLM emits `score: null` | — | Use RapidOCR match score (`_ocr_match_score`, 0–1) when snapped to an OCR line; `null` (UI shows `n/a`) if unmatched |
 
 ## Post-processing (raw model output is a flat, noisy list)
 1. **General fields**: keep one detection per label (highest confidence, outside the table area). Exception: multi-line values (addresses) may merge several lines. E.g. `amount_total_tax` appears 4× in the YOLO sample, one of them a line-item value (`66.99`).
@@ -120,7 +128,7 @@ These match the ground-truth conventions used when labelling.
 - Fleet Image / Auto Body Glass: lines may lack qty/amount → put the value in `item_amount_total`.
 - Bill's Mobile: sender always "Bill's Mobile Repair"; PO ID 5 digits vs doc ID 6 digits (don't swap).
 
-**Where applied:** Gemma4/Qwen3-VL — the same rules go into the inference prompt *and* the normalizer (the VLM output is trusted less than the rules). YOLOv8x/LayoutLMv3 — normalizer only (they return OCR text as-is).
+**Where applied:** Apply the normalizer **after inference for all 4 models**. Keep Gemma4 and Qwen3-VL on their exact **4 fine-tuned compact prompts** (`finetuning/gemma4-ft.py`, `qwen3-ft.py`) at inference — do not overwrite those prompts with single-pass prompt rules.
 
 **Scoring:** compare after normalization (trim, case-insensitive), never on the raw string, so `05/23/2025` vs `5/23/2025` is not an error.
 

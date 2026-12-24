@@ -1,35 +1,45 @@
 # Invoice Intelligence System — Planning Docs
 
-Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields (name, value, bbox, confidence) → result is shown (like `demo_notebook/*.ipynb`) and stored in a database.
+Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields (name, value, bbox, confidence) → result is shown (key-value JSON + annotated image with label, bbox & confidence, matching `desired_output/`) and stored in Supabase.
 
 ## Document index
 | File | Purpose |
 |---|---|
 | [01-product-overview.md](01-product-overview.md) | Vision, users, scope, success metrics |
-| [02-functional-requirements.md](02-functional-requirements.md) | Features & user stories |
+| [02-functional-requirements.md](02-functional-requirements.md) | Features, user stories, validation rules |
 | [03-nonfunctional-requirements.md](03-nonfunctional-requirements.md) | Performance, GPU cost, reliability, privacy |
-| [04-tech-stack.md](04-tech-stack.md) | Chosen technologies and why |
-| [05-architecture.md](05-architecture.md) | Components, pipeline, model serving, data flow |
-| [06-domain-model.md](06-domain-model.md) | DB schema, JSON output schema, storage layout |
+| [04-tech-stack.md](04-tech-stack.md) | Chosen technologies, model libs, hosting |
+| [05-architecture.md](05-architecture.md) | Pipeline, per-model inference configs, code layout |
+| [06-domain-model.md](06-domain-model.md) | DB schema, 18+6 fields, unified JSON, bbox & confidence rules |
 | [07-security-and-auth.md](07-security-and-auth.md) | Auth, RLS, upload safety, secrets |
-| [08-infrastructure-and-devops.md](08-infrastructure-and-devops.md) | Environments, Docker, GPU hosting, CI/CD |
-| [09-integrations.md](09-integrations.md) | Supabase/S3, OCR, export, webhooks |
-| [10-build-plan-and-milestones.md](10-build-plan-and-milestones.md) | Phased roadmap |
-| [11-acceptance-and-testing.md](11-acceptance-and-testing.md) | Test strategy, metrics, definition of done |
+| [08-infrastructure-and-devops.md](08-infrastructure-and-devops.md) | Cloudflare/Vercel/Render/Modal topology, Docker, CI/CD |
+| [09-integrations.md](09-integrations.md) | Supabase/S3, PaddleOCR/RapidOCR, HF base models, API |
+| [10-build-plan-and-milestones.md](10-build-plan-and-milestones.md) | Phased roadmap, pre-M1 blockers, risks |
+| [11-acceptance-and-testing.md](11-acceptance-and-testing.md) | Test strategy, confidence & IoU evaluation, definition of done |
 | [12-agent-harness.md](12-agent-harness.md) | AI-assisted workflow: context, tools, verification, observability, guardrails |
 
-## Existing assets (in workspace)
-| Model | Weights | Notebook | Type |
-|---|---|---|---|
-| Gemma4-E4B (LoRA, 4-bit, Unsloth) | `model weight/Gemma4/final_adapter_v1` | `demo_notebook/Gemma4.ipynb` | Vision-LLM, multi-pass JSON + bbox |
-| Qwen3-VL (LoRA) | `model weight/Qwen3VL/final_adapter` | `demo_notebook/Qwen3VL.ipynb` | Vision-LLM |
-| LayoutLMv3 | `model weight/LayoutLMv3/model.bin` | `demo_notebook/LayoutLMv3.ipynb` | OCR + token classification |
-| YOLOv8x | `model weight/Yolov8x/best.pt` | `demo_notebook/Yolov8x.ipynb` | Field/region detector |
-| YOLOv8s `router_v1.pt` | `model weight/Yolov8s/` | — | Not used (single invoice type, no routing needed) |
+## Reference folders (in workspace)
+| Folder | Role |
+|---|---|
+| `demo_notebook/` | Inference reference for all 4 models (`Gemma4.ipynb`, `Qwen3VL.ipynb`, `LayoutLMv3.ipynb`, `Yolov8x.ipynb`) |
+| `desired_output/` | Target deliverables per model: `key-value json/` + `image + label boundary + conf score/` |
+| `finetuning/` | Training configs & custom model wrappers (`gemma4-ft.py`, `qwen3-ft.py`, `layoutlmv3-ft.ipynb`, `yolov8x-ft.py`) |
+| `evaluate/` | Evaluation & spatial-merging scripts (`layoutlmv3-eval.py`, `yolov8x-eval.py`; VLM eval is in Step 7 of VLM notebooks) |
+| `model weight/` | Fine-tuned checkpoints (gitignored; uploaded to private storage at deploy) |
 
-## Open questions (please confirm)
-1. ~~Router~~ — decided: no router; only one invoice type is supported.
-2. Should the UI let users choose one model, or run all 4 and compare/ensemble?
-3. Supabase (Postgres + Storage, recommended) vs S3 + RDS?
-4. Where will GPU inference run (own GPU box, RunPod/Modal, Kaggle only for demo)?
-5. Does the training label schema equal the DocILE field list used in `Gemma4.ipynb` (`EXPECTED_FIELDS`)?
+## Existing model assets
+| Model | Weights | Base / Architecture | OCR | Special requirements |
+|---|---|---|---|---|
+| **Gemma4-E4B** | `model weight/Gemma4/final_adapter_v1` (~165 MB LoRA) | `unsloth/gemma-4-E4B-it-unsloth-bnb-4bit` (`r=16, alpha=16, peft 0.19.1`) | RapidOCR (bbox refine) | 4-pass compact prompts; override local `base_model_name_or_path` in `adapter_config.json`; CUDA 4-bit |
+| **Qwen3-VL-8B** | `model weight/Qwen3VL/final_adapter` (~205 MB LoRA) | `unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit` (`r=16, alpha=16, peft 0.18.1`) | RapidOCR (bbox refine) | 4-pass compact prompts; `qwen-vl-utils`; CUDA 4-bit |
+| **LayoutLMv3** | `model weight/LayoutLMv3/model.bin` (~504 MB) | `microsoft/layoutlmv3-base` wrapped in custom `ModelModule` | PaddleOCR (tokens + 0–1000 boxes) | Sliding window `512/128`; spatial token merge; **needs `label_config.json` copied in** |
+| **YOLOv8x** | `model weight/Yolov8x/best.pt` (~137 MB) | 6-channel YOLOv8x (`1664×1280`, Chargrid + RGB) | PaddleOCR (Chargrid + box text) | **Needs 6-channel patched `ultralytics` package** |
+| YOLOv8s `router_v1.pt` | `model weight/Yolov8s/` (~22.5 MB) | — | — | Not used (single invoice type, no router) |
+
+## Decisions locked & remaining open items
+- ✅ **No router** — single invoice type; user selects model(s).
+- ✅ **OCR** — PaddleOCR for YOLOv8x & LayoutLMv3; RapidOCR for Gemma4 & Qwen3-VL; no Tesseract.
+- ✅ **Canonical fields** — 18 general fields + 6 line-item fields (see `06-domain-model.md`).
+- ✅ **Hosting** — Cloudflare DNS (DNS-only), Vercel (web), Render Docker (API + CPU worker + Redis), Modal/RunPod (GPU worker), Supabase (DB/Storage/Auth).
+- ⚠️ **Pre-M1 missing files** — (1) `label_config.json` for LayoutLMv3 `model.bin`; (2) 6-channel patched `ultralytics` source for YOLOv8x.
+- ❓ **Confirm before M5** — Should MVP UI select one model per upload and add side-by-side "Compare all 4" in M5, or do you want Compare in MVP?

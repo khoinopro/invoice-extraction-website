@@ -4,7 +4,7 @@
 | Layer | What | Tools |
 |---|---|---|
 | Unit | normalizers (date/amount/currency), JSON repair, bbox math, storage backends | pytest, vitest |
-| Model regression | run each adapter on a fixed set of ~30 invoices; score in DocILE format on `(fieldtype, line_item_id)` after normalization (see 06); field-level precision/recall/F1 + bbox IoU (reuse notebook Step 7 code) | pytest + eval script |
+| Model regression | run each adapter on a fixed set of ~30 invoices (`set_eval`); score in DocILE format on `(fieldtype, line_item_id)` + spatial **IoU > 0.60** (note: `evaluate/yolov8x-eval.py` also checks `> 0.90` on `1280×1664`); text match = alphanumeric-only lowercase + fuzzy `SequenceMatcher ≥ 0.85` or substring containment (per `evaluate/layoutlmv3-eval.py` & VLM Step 7); report Text P/R/F1 & BBox P/R/F1 | pytest + `scripts/eval.py` |
 | Integration | upload → queue → worker → DB → result API (mock GPU adapter in CI) | pytest + docker-compose |
 | E2E | login → upload PDF → see overlay → edit → export | Playwright |
 | Security | RLS cross-user access, signed URL expiry, malformed PDFs | pytest, manual |

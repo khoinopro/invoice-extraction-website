@@ -11,7 +11,11 @@
 - Note: PaddleOCR (paddlepaddle) and RapidOCR (onnxruntime) have different dependencies; keep them in separate worker images or venvs to avoid conflicts with the torch/unsloth stack.
 
 ## Model weights
-- Hugging Face Hub (base models: `unsloth/gemma-4-E4B-it-unsloth-bnb-4bit`, Qwen3-VL base, `microsoft/layoutlmv3-base`) + our adapters from private storage.
+- Hugging Face Hub base models:
+  - `unsloth/gemma-4-E4B-it-unsloth-bnb-4bit` (Gemma4-E4B LoRA)
+  - `unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit` (Qwen3-VL-8B LoRA)
+  - `microsoft/layoutlmv3-base` (LayoutLMv3 `ModelModule` backbone)
+- Our fine-tuned weights (`final_adapter_v1`, `final_adapter`, `model.bin` + `label_config.json`, `best.pt`) pulled from private storage at worker startup.
 
 ## Outbound
 - **Webhook** `POST` on `job.done` / `job.failed` with HMAC signature.
