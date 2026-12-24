@@ -14,7 +14,10 @@
 | Auth | Supabase Auth (JWT) | Row-level security |
 | Containers | Docker, docker-compose | Local parity |
 | CI/CD | GitHub Actions | Lint, test, build, deploy |
-| Hosting | Frontend: Vercel · API: Render/Fly/VM · GPU worker: RunPod/Modal/own GPU server | GPU separation |
+| DNS | **Cloudflare** (records DNS-only / grey cloud) | Domain management |
+| Frontend hosting | **Vercel** (Next.js) | Native Next.js, preview deploys |
+| API + CPU worker hosting | **Render** (Docker web service + background worker + Render Key Value/Redis) | Simple container hosting |
+| GPU worker hosting | **Modal** (recommended) or RunPod (Render has no GPUs) | Gemma4/Qwen3-VL 4-bit need CUDA |
 
 ## Decision: Supabase vs S3
 - **MVP → Supabase** (DB + storage + auth, free tier, fastest).

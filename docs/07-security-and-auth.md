@@ -24,4 +24,7 @@
 
 ## Secrets & ops
 - Env vars via secret manager; `.env` gitignored; separate keys per environment.
-- Dependabot + dependency/audit scan in CI; CORS restricted to the web origin.
+- Dependabot + dependency/audit scan in CI; CORS on the Render API restricted to the Vercel origin (`app.` domain + preview URLs in staging).
+- Secrets stored per platform: Vercel env vars (public anon key only), Render env groups (service-role key, Redis URL), Modal secrets (Supabase service key).
+- Cloudflare: DNSSEC on; records DNS-only for Vercel/Render (TLS terminated by Vercel/Render).
+- GPU worker endpoint (if Modal web endpoint) protected by a shared secret token; only the API can call it.
