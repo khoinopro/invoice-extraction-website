@@ -41,3 +41,9 @@
 - Changes: `apps/api/*`, `apps/worker/{pyproject.toml,Dockerfile.cpu,worker/*,tests/*}`, `apps/web/*`, `docker-compose.yml`, `packages/schema/invoice_schema/py.typed`.
 - Verification: `pytest` (8/8 passed across schema, api, worker), `ruff check` (all passed), `mypy --strict` (0 issues across api & worker).
 - Open issues / next: M0 complete! Next is M1 — implement the 4 fine-tuned model adapters + CLI (`scripts/run.py`) and verify against `desired_output/`.
+
+## 2026-12-25 — M1.1 Shared worker pipeline utilities
+- Goal: implement PDF rendering, PaddleOCR/RapidOCR interfaces, LayoutLMv3 spatial token merging, post-processing (general dedupe + y-overlap line-item grouping), and annotated overlay rendering.
+- Changes: `apps/worker/worker/pipeline/{__init__,pdf,ocr,spatial_merge,postprocess,overlay}.py`, `apps/worker/tests/test_pipeline.py`, `apps/worker/pyproject.toml`.
+- Verification: `pytest` (11/11 passed), `ruff check` (clean), `mypy --strict` (0 issues).
+- Open issues / next: M1.2 YOLOv8x (6-ch Chargrid + vendored ultralytics) & LayoutLMv3 (`ModelModule` + `label_config.json`) adapters.

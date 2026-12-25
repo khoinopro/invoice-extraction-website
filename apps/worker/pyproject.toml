@@ -9,6 +9,7 @@ description = "Inference worker and model adapters for Invoice Intelligence Syst
 requires-python = ">=3.10"
 dependencies = [
     "celery[redis]>=5.4,<6.0",
+    "numpy>=1.26",
     "pillow>=10.0",
     "invoice-schema",
 ]
@@ -38,7 +39,7 @@ disallow_untyped_decorators = false
 mypy_path = ["packages/schema", "../../packages/schema"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*"]
+module = ["celery.*", "fitz", "fitz.*", "paddleocr", "paddleocr.*", "rapidocr_onnxruntime", "rapidocr_onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
