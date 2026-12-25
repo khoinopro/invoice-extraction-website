@@ -65,3 +65,9 @@
 - Changes: `apps/api/app/{auth,storage,db,queue,routes,main}.py`, `apps/api/tests/test_api.py`, `apps/worker/worker/tasks.py`, `apps/{api,worker}/pyproject.toml`.
 - Verification: `pytest` (20/20 passed including magic-byte validation, FR-4.5 edit re-validation, JSON/CSV export, and cross-user isolation), `ruff check` (clean), `mypy --strict` (0 issues across api & worker).
 - Open issues / next: M2 complete! Next is M3 — Next.js frontend MVP (Supabase Auth, upload page, job progress, fields table + bbox overlay + raw JSON + edit/export).
+
+## 2026-12-25 — M3 Next.js Frontend MVP (`apps/web`)
+- Goal: build complete end-to-end web UI (Supabase Auth, upload + model selector, job status polling, interactive SVG bbox overlay, editable 18-field table with FR-4.5 warning badges, 6-column line items table, raw JSON tab, JSON/CSV export).
+- Changes: `apps/web/{package.json,src/lib/{supabase,api}.ts,src/components/{AuthPanel,UploadBar,OverlayViewer,ResultPanel}.tsx,src/app/{globals.css,layout.tsx,page.tsx}}`.
+- Verification: `npm --prefix apps/web run typecheck` (0 errors) and `npm --prefix apps/web run build` (compiled & prerendered cleanly).
+- Open issues / next: upgrade `next` from `15.1.0` to patched `15.x` before Vercel deploy (CVE-2025-66478 warning); ready for M4/M5 (compare view) or M6 (Vercel + Render + Modal deployment & GitHub Actions CI).
