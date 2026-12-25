@@ -53,3 +53,9 @@
 - Changes: `apps/worker/worker/models/{chargrid,yolov8x,layoutlmv3}.py`, `apps/worker/tests/test_cpu_adapters.py`, `apps/worker/pyproject.toml`.
 - Verification: `pytest` (15/15 passed, including real 49-class `label_config.json` check), `ruff check` (clean), `mypy --strict` (0 issues in 16 files).
 - Open issues / next: M1.3 Gemma4 & Qwen3-VL 4-pass adapters + M1.4 CLI (`scripts/run.py`).
+
+## 2026-12-25 — M1.3–M1.4 VLM adapters (Gemma4, Qwen3-VL), registry, and CLI
+- Goal: port Gemma4-E4B and Qwen3-VL-8B 4-pass compact anti-loop adapters with RapidOCR bbox refinement, add model registry, and build CLI `scripts/run.py`.
+- Changes: `apps/worker/worker/models/{vlm_common,gemma4,qwen3vl,registry}.py`, `scripts/run.py`, `apps/worker/tests/test_vlm_and_registry.py`, `apps/worker/pyproject.toml`.
+- Verification: `pytest` (18/18 passed), `ruff check` (clean), `mypy --strict` (0 issues across worker & CLI).
+- Open issues / next: M1 complete! Next is M2 — FastAPI upload/jobs/result endpoints + Supabase storage/DB persistence + Celery task wiring.

@@ -45,6 +45,8 @@ module = [
     "fitz.*",
     "paddleocr",
     "paddleocr.*",
+    "peft",
+    "peft.*",
     "rapidocr_onnxruntime",
     "rapidocr_onnxruntime.*",
     "torch",
