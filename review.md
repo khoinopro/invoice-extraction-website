@@ -59,3 +59,9 @@
 - Changes: `apps/worker/worker/models/{vlm_common,gemma4,qwen3vl,registry}.py`, `scripts/run.py`, `apps/worker/tests/test_vlm_and_registry.py`, `apps/worker/pyproject.toml`.
 - Verification: `pytest` (18/18 passed), `ruff check` (clean), `mypy --strict` (0 issues across worker & CLI).
 - Open issues / next: M1 complete! Next is M2 — FastAPI upload/jobs/result endpoints + Supabase storage/DB persistence + Celery task wiring.
+
+## 2026-12-25 — M2 FastAPI backend, Supabase persistence, and Celery worker tasks
+- Goal: implement authenticated REST API (upload, list, job status, result + signed URLs, field edit + FR-4.5 re-validation, JSON/CSV export) and Celery CPU/GPU extraction tasks.
+- Changes: `apps/api/app/{auth,storage,db,queue,routes,main}.py`, `apps/api/tests/test_api.py`, `apps/worker/worker/tasks.py`, `apps/{api,worker}/pyproject.toml`.
+- Verification: `pytest` (20/20 passed including magic-byte validation, FR-4.5 edit re-validation, JSON/CSV export, and cross-user isolation), `ruff check` (clean), `mypy --strict` (0 issues across api & worker).
+- Open issues / next: M2 complete! Next is M3 — Next.js frontend MVP (Supabase Auth, upload page, job progress, fields table + bbox overlay + raw JSON + edit/export).
