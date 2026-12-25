@@ -32,8 +32,8 @@ Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields 
 |---|---|---|---|---|
 | **Gemma4-E4B** | `model weight/Gemma4/final_adapter_v1` (~165 MB LoRA) | `unsloth/gemma-4-E4B-it-unsloth-bnb-4bit` (`r=16, alpha=16, peft 0.19.1`) | RapidOCR (bbox refine) | 4-pass compact prompts; override local `base_model_name_or_path` in `adapter_config.json`; CUDA 4-bit |
 | **Qwen3-VL-8B** | `model weight/Qwen3VL/final_adapter` (~205 MB LoRA) | `unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit` (`r=16, alpha=16, peft 0.18.1`) | RapidOCR (bbox refine) | 4-pass compact prompts; `qwen-vl-utils`; CUDA 4-bit |
-| **LayoutLMv3** | `model weight/LayoutLMv3/model.bin` (~504 MB) | `microsoft/layoutlmv3-base` wrapped in custom `ModelModule` | PaddleOCR (tokens + 0–1000 boxes) | Sliding window `512/128`; spatial token merge; **needs `label_config.json` copied in** |
-| **YOLOv8x** | `model weight/Yolov8x/best.pt` (~137 MB) | 6-channel YOLOv8x (`1664×1280`, Chargrid + RGB) | PaddleOCR (Chargrid + box text) | **Needs 6-channel patched `ultralytics` package** |
+| **LayoutLMv3** | `model weight/LayoutLMv3/model.bin` (~504 MB) + `label_config.json` (49 BIO classes) | `microsoft/layoutlmv3-base` wrapped in custom `ModelModule` | PaddleOCR (tokens + 0–1000 boxes) | Sliding window `512/128`; spatial token merge |
+| **YOLOv8x** | `model weight/Yolov8x/best.pt` (~137 MB, 54 classes) | 6-channel YOLOv8x (`1664×1280`, Chargrid + RGB) | PaddleOCR (Chargrid + box text) | Uses vendored 6-channel `apps/worker/vendor/ultralytics/` |
 | YOLOv8s `router_v1.pt` | `model weight/Yolov8s/` (~22.5 MB) | — | — | Not used (single invoice type, no router) |
 
 ## Decisions locked & remaining open items
@@ -41,5 +41,5 @@ Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields 
 - ✅ **OCR** — PaddleOCR for YOLOv8x & LayoutLMv3; RapidOCR for Gemma4 & Qwen3-VL; no Tesseract.
 - ✅ **Canonical fields** — 18 general fields + 6 line-item fields (see `06-domain-model.md`).
 - ✅ **Hosting** — Cloudflare DNS (DNS-only), Vercel (web), Render Docker (API + CPU worker + Redis), Modal/RunPod (GPU worker), Supabase (DB/Storage/Auth).
-- ⚠️ **Pre-M1 missing files** — (1) `label_config.json` for LayoutLMv3 `model.bin`; (2) 6-channel patched `ultralytics` source for YOLOv8x.
+- ✅ **Pre-M1 prerequisites resolved** — `model weight/LayoutLMv3/label_config.json` (49 BIO classes) verified; 6-channel patched `ultralytics` vendored at `apps/worker/vendor/ultralytics/`.
 - ❓ **Confirm before M5** — Should MVP UI select one model per upload and add side-by-side "Compare all 4" in M5, or do you want Compare in MVP?

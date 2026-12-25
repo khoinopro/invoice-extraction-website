@@ -11,16 +11,15 @@
 | **M6 — Hardening** (1 wk) | Production-ready | RLS audit, rate limits, retention, monitoring, load test, CI/CD, deploy |
 | **M7 — Post-launch** | Improve | Webhooks, integrations, active learning from corrections |
 
-## Pre-M1 prerequisites (blockers found during audit)
-1. Copy `label_config.json` (`label2id`) into `model weight/LayoutLMv3/` so `model.bin` can be loaded with the exact class mapping.
-2. Vendor/add the 6-channel patched `ultralytics` package (from your YOLOv8x fine-tuning folder) into `apps/worker/vendor/ultralytics/` so `best.pt` can run 6-channel Chargrid+RGB inference.
+## Pre-M1 prerequisites (resolved)
+- [x] `label_config.json` (49 BIO classes matching 18+6 schema) added in `model weight/LayoutLMv3/`.
+- [x] 6-channel patched `ultralytics` vendored in `apps/worker/vendor/ultralytics/` (from `Fine-tuning-Yolov8x-on-Intelligence-Document-Processing`).
 
 ## Suggested order of first tasks
-1. Resolve the two pre-M1 prerequisites above.
-2. Define pydantic + TS schema (`packages/schema`) for the 18+6 fields, unified JSON, and DocILE converter.
-3. Convert `Yolov8x.ipynb` + `LayoutLMv3.ipynb` (CPU-testable locally) and `Gemma4.ipynb` + `Qwen3VL.ipynb` into `apps/worker/models/*.py`.
-4. Build CLI (`python run.py invoice.pdf --model <name>`) and verify JSON + overlay image parity against `desired_output/`.
-5. Then API + queue (M2) → Frontend MVP (M3).
+1. Define pydantic + TS schema (`packages/schema`) for the 18+6 fields, unified JSON, and DocILE converter.
+2. Convert `Yolov8x.ipynb` + `LayoutLMv3.ipynb` (CPU-testable locally) and `Gemma4.ipynb` + `Qwen3VL.ipynb` into `apps/worker/models/*.py`.
+3. Build CLI (`python run.py invoice.pdf --model <name>`) and verify JSON + overlay image parity against `desired_output/`.
+4. Then API + queue (M2) → Frontend MVP (M3).
 
 ## Risks
 | Risk | Mitigation |
