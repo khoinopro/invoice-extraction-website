@@ -15,7 +15,7 @@ Project: Invoice Intelligence System — upload invoice PDF → 4 fine-tuned mod
 ## Conventions
 - Python 3.11, FastAPI, pydantic, ruff + mypy, pytest. TypeScript strict for web.
 - Layout: `apps/web`, `apps/api`, `apps/worker`, `packages/schema`, `docs`, `scripts`.
-- One commit per step; messages `feat|fix|docs|test|chore: summary`.
+- One commit per step; Conventional Commits with scope (`feat|fix|docs|test|chore(scope): summary`) plus a brief bulleted body describing what changed and why.
 
 ## Guardrails
 - Never commit secrets, `.env`, `model weight/`, or real invoices.

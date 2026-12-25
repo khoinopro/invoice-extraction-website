@@ -1,5 +1,7 @@
-# Model weights (large) - store in bucket / Git LFS instead
+# Model weights & local reference assets (large / may contain sample invoices)
 model weight/
+demo_notebook/
+desired_output/
 *.pt
 *.bin
 *.safetensors
