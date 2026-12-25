@@ -1,0 +1,9 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+COPY packages/schema /app/packages/schema
+COPY apps/worker /app/apps/worker
+
+RUN pip install --no-cache-dir -e /app/packages/schema -e /app/apps/worker
+
+CMD ["celery", "-A", "worker.celery_app:celery_app", "worker", "-Q", "cpu", "--loglevel=info"]

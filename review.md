@@ -35,3 +35,9 @@
 - Changes: `supabase/migrations/0001_init.sql`, `.env.example`, `review.md`; added GitHub remote `origin` (`khoinopro/invoice-extraction-website`).
 - Verification: SQL reviewed against `docs/06-domain-model.md` (18 general fields, 6 line-item fields, `warnings` jsonb, `model_registry`) and `docs/07-security-and-auth.md` (RLS enabled on all 8 tables + per-user storage folder policy).
 - Open issues / next: push to `origin` (triggers Supabase GitHub migration deploy) and build M0.3 monorepo/docker-compose skeleton.
+
+## 2026-12-25 — M0.3 Monorepo & local dev skeleton
+- Goal: scaffold `apps/api` (FastAPI), `apps/worker` (Celery + `ModelAdapter` ABC), `apps/web` (Next.js strict TS), and `docker-compose.yml`.
+- Changes: `apps/api/*`, `apps/worker/{pyproject.toml,Dockerfile.cpu,worker/*,tests/*}`, `apps/web/*`, `docker-compose.yml`, `packages/schema/invoice_schema/py.typed`.
+- Verification: `pytest` (8/8 passed across schema, api, worker), `ruff check` (all passed), `mypy --strict` (0 issues across api & worker).
+- Open issues / next: M0 complete! Next is M1 — implement the 4 fine-tuned model adapters + CLI (`scripts/run.py`) and verify against `desired_output/`.
