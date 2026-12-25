@@ -40,10 +40,10 @@ class SupabaseStorageBackend(StorageBackend):
         self._bucket = bucket or settings.supabase_storage_bucket
 
     def _headers(self, content_type: str | None = None) -> dict[str, str]:
-        headers = {
-            "Authorization": f"Bearer {self._key}",
-            "apikey": self._key,
-        }
+        headers: dict[str, str] = {"apikey": self._key}
+        # Modern sb_secret_ keys are not JWTs; only send Bearer for legacy JWT service_role keys
+        if not self._key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {self._key}"
         if content_type:
             headers["Content-Type"] = content_type
         return headers

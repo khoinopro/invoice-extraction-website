@@ -79,12 +79,14 @@ class SupabaseRepository(InvoiceRepository):
         self._key = service_role_key or settings.supabase_service_role_key
 
     def _headers(self, prefer: str = "return=representation") -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {self._key}",
+        headers: dict[str, str] = {
             "apikey": self._key,
             "Content-Type": "application/json",
             "Prefer": prefer,
         }
+        if not self._key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {self._key}"
+        return headers
 
     def create_document_and_job(
         self,

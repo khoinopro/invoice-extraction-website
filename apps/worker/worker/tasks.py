@@ -16,12 +16,14 @@ from worker.pipeline.pdf import render_document
 
 
 def _supabase_headers(service_key: str, content_type: str = "application/json") -> dict[str, str]:
-    return {
-        "Authorization": f"Bearer {service_key}",
+    headers: dict[str, str] = {
         "apikey": service_key,
         "Content-Type": content_type,
         "Prefer": "return=representation",
     }
+    if not service_key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {service_key}"
+    return headers
 
 
 def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> dict[str, Any]:
@@ -53,9 +55,12 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
         storage_path = str(doc["storage_path"])
         suffix = Path(storage_path).suffix or ".pdf"
 
+        dl_headers: dict[str, str] = {"apikey": service_key}
+        if not service_key.startswith("sb_"):
+            dl_headers["Authorization"] = f"Bearer {service_key}"
         file_resp = httpx.get(
             f"{supabase_url}/storage/v1/object/{bucket}/{storage_path.lstrip('/')}",
-            headers={"Authorization": f"Bearer {service_key}", "apikey": service_key},
+            headers=dl_headers,
             timeout=30.0,
         )
         file_resp.raise_for_status()
@@ -79,12 +84,13 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
                     page_no=1,
                 )
                 overlay_path = f"{doc['user_id']}/{document_id}/overlays/{model_name}-page-1.png"
-                up_headers = {
-                    "Authorization": f"Bearer {service_key}",
+                up_headers: dict[str, str] = {
                     "apikey": service_key,
                     "Content-Type": "image/png",
                     "x-upsert": "true",
                 }
+                if not service_key.startswith("sb_"):
+                    up_headers["Authorization"] = f"Bearer {service_key}"
                 httpx.post(
                     f"{supabase_url}/storage/v1/object/{bucket}/{overlay_path}",
                     headers=up_headers,
