@@ -23,3 +23,15 @@
 - Changes: added `apps/worker/vendor/ultralytics/` (106 files, 1.08 MB — library code only, excluded 1.6 GB `dataset/`); updated `docs/00-README.md`, `docs/10-build-plan-and-milestones.md`.
 - Verification: `model weight/LayoutLMv3/label_config.json` verified (49 BIO labels: `O` + `B-`/`I-` for all 18+6 canonical fields); `apps/worker/vendor/ultralytics/` copied cleanly without dataset or `__pycache__`.
 - Open issues / next: ready to start M0 foundations (monorepo, `packages/schema`, Supabase migrations, `docker-compose.yml`).
+
+## 2026-12-25 — M0.1 Shared schema (`packages/schema`)
+- Goal: implement canonical 18+6 Pydantic v2 & TypeScript schema, 0–1 bbox helpers, value normalizer, FR-4.5 validator, and DocILE converter.
+- Changes: `packages/schema/{pyproject.toml,invoice_schema/*.py,ts/index.ts,tests/test_schema.py}`, `.gitignore`.
+- Verification: `pytest packages/schema/tests -v` (6 passed), `ruff check packages/schema` (all checks passed), `mypy --strict` (0 issues in 7 files).
+- Open issues / next: M0.2 Supabase SQL migration + `.env.example`.
+
+## 2026-12-25 — M0.2 Supabase SQL migration & env template
+- Goal: define Postgres tables, RLS policies, and private `invoices` storage bucket policies matching docs 06 & 07.
+- Changes: `supabase/migrations/0001_init.sql`, `.env.example`, `review.md`; added GitHub remote `origin` (`khoinopro/invoice-extraction-website`).
+- Verification: SQL reviewed against `docs/06-domain-model.md` (18 general fields, 6 line-item fields, `warnings` jsonb, `model_registry`) and `docs/07-security-and-auth.md` (RLS enabled on all 8 tables + per-user storage folder policy).
+- Open issues / next: push to `origin` (triggers Supabase GitHub migration deploy) and build M0.3 monorepo/docker-compose skeleton.
