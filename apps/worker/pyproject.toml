@@ -39,7 +39,23 @@ disallow_untyped_decorators = false
 mypy_path = ["packages/schema", "../../packages/schema"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "fitz", "fitz.*", "paddleocr", "paddleocr.*", "rapidocr_onnxruntime", "rapidocr_onnxruntime.*"]
+module = [
+    "celery.*",
+    "fitz",
+    "fitz.*",
+    "paddleocr",
+    "paddleocr.*",
+    "rapidocr_onnxruntime",
+    "rapidocr_onnxruntime.*",
+    "torch",
+    "torch.*",
+    "transformers",
+    "transformers.*",
+    "ultralytics",
+    "ultralytics.*",
+    "unsloth",
+    "unsloth.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

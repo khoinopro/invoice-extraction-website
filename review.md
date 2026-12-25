@@ -47,3 +47,9 @@
 - Changes: `apps/worker/worker/pipeline/{__init__,pdf,ocr,spatial_merge,postprocess,overlay}.py`, `apps/worker/tests/test_pipeline.py`, `apps/worker/pyproject.toml`.
 - Verification: `pytest` (11/11 passed), `ruff check` (clean), `mypy --strict` (0 issues).
 - Open issues / next: M1.2 YOLOv8x (6-ch Chargrid + vendored ultralytics) & LayoutLMv3 (`ModelModule` + `label_config.json`) adapters.
+
+## 2026-12-25 — M1.2 CPU model adapters (YOLOv8x & LayoutLMv3)
+- Goal: port YOLOv8x (6-ch Chargrid+RGB + vendored ultralytics + PaddleOCR) and LayoutLMv3 (`ModelModule` + `label_config.json` + sliding window 512/128 + spatial merge) behind `ModelAdapter`.
+- Changes: `apps/worker/worker/models/{chargrid,yolov8x,layoutlmv3}.py`, `apps/worker/tests/test_cpu_adapters.py`, `apps/worker/pyproject.toml`.
+- Verification: `pytest` (15/15 passed, including real 49-class `label_config.json` check), `ruff check` (clean), `mypy --strict` (0 issues in 16 files).
+- Open issues / next: M1.3 Gemma4 & Qwen3-VL 4-pass adapters + M1.4 CLI (`scripts/run.py`).
