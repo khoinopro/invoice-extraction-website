@@ -41,8 +41,37 @@ export default function HomePage() {
     }
   }, []);
 
+  const getFreshToken = useCallback(async (): Promise<string | null> => {
+    const supabase = getSupabaseClient();
+    const { data } = await supabase.auth.getSession();
+    let session = data.session;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!session || (session.expires_at != null && session.expires_at - nowSec < 60)) {
+      const refreshed = await supabase.auth.refreshSession();
+      session = refreshed.data.session;
+    }
+    const fresh = session?.access_token ?? null;
+    if (fresh !== token) {
+      setToken(fresh);
+      setUserEmail(session?.user?.email ?? null);
+    }
+    return fresh;
+  }, [token]);
+
   useEffect(() => {
     void loadSession();
+    try {
+      const supabase = getSupabaseClient();
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        setToken(session?.access_token ?? null);
+        setUserEmail(session?.user?.email ?? null);
+      });
+      return () => {
+        data.subscription.unsubscribe();
+      };
+    } catch {
+      return undefined;
+    }
   }, [loadSession]);
 
   const refreshDocs = useCallback(async (jwt: string) => {
@@ -58,12 +87,13 @@ export default function HomePage() {
   }, [token, refreshDocs]);
 
   async function openDocument(docId: string) {
-    if (!token) return;
+    const jwt = await getFreshToken();
+    if (!jwt) return;
     setSelectedDocId(docId);
     setSelectedLabel(null);
     setError(null);
     try {
-      const res = await getDocumentResult(token, docId);
+      const res = await getDocumentResult(jwt, docId);
       setResultData(res);
     } catch (err) {
       setResultData(null);
@@ -72,23 +102,25 @@ export default function HomePage() {
   }
 
   async function handleUpload(file: File, model: ModelName) {
-    if (!token) return;
+    const jwt = await getFreshToken();
+    if (!jwt) return;
     setBusy(true);
     setError(null);
     setStatusMsg(`Uploading ${file.name} for ${model}...`);
     try {
-      const created = await uploadDocument(token, file, model);
+      const created = await uploadDocument(jwt, file, model);
       setStatusMsg(`Queued job ${created.job_id.slice(0, 8)} (${model})...`);
-      await refreshDocs(token);
+      await refreshDocs(jwt);
 
       // Poll job status until done or failed
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 2000));
-        const job = await getJobStatus(token, created.job_id);
+        const pollJwt = (await getFreshToken()) ?? jwt;
+        const job = await getJobStatus(pollJwt, created.job_id);
         setStatusMsg(`Job status: ${job.status}...`);
         if (job.status === "done") {
           setStatusMsg(null);
-          await refreshDocs(token);
+          await refreshDocs(pollJwt);
           await openDocument(created.document_id);
           return;
         }
@@ -106,13 +138,20 @@ export default function HomePage() {
   }
 
   async function handleSaveField(fieldId: string, value: string, verified: boolean) {
-    if (!token || !resultData) return;
-    const updated = await patchField(token, fieldId, { value, verified });
+    const jwt = await getFreshToken();
+    if (!jwt || !resultData) return;
+    const updated = await patchField(jwt, fieldId, { value, verified });
     setResultData({
       ...resultData,
       warnings: updated.warnings,
       field_rows: resultData.field_rows.map((r) => (r.id === fieldId ? updated.field : r)),
     });
+  }
+
+  async function handleExport(format: "json" | "csv") {
+    const jwt = await getFreshToken();
+    if (!jwt || !resultData) return;
+    await downloadExport(jwt, resultData.document_id, format);
   }
 
   async function handleSignOut() {
@@ -192,7 +231,7 @@ export default function HomePage() {
               selectedLabel={selectedLabel}
               onSelectLabel={setSelectedLabel}
               onSaveField={handleSaveField}
-              onExport={(fmt) => downloadExport(token, resultData.document_id, fmt)}
+              onExport={(fmt) => handleExport(fmt)}
             />
           ) : (
             <div className="panel">
