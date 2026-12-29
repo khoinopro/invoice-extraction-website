@@ -314,7 +314,7 @@ def make_repetition_stopping_criteria(
     """Create a Transformers StoppingCriteria that halts generation on looping tails."""
     from transformers import StoppingCriteria
 
-    class RepetitionStoppingCriteria(StoppingCriteria):
+    class RepetitionStoppingCriteria(StoppingCriteria):  # type: ignore[misc]
         def __call__(self, input_ids: Any, scores: Any, **kwargs: Any) -> bool:
             generated = input_ids[0][prompt_length:].tolist()
             if len(generated) < max(check_after, window * repeats):

@@ -85,7 +85,7 @@ class LayoutLMv3Adapter(ModelAdapter):
         self._id2label = load_label_config(self.label_config_path)
         num_labels = len(self._id2label)
 
-        class ModelModule(nn.Module):
+        class ModelModule(nn.Module):  # type: ignore[misc]
             def __init__(self, n_classes: int) -> None:
                 super().__init__()
                 self.model = LayoutLMv3ForTokenClassification.from_pretrained(
