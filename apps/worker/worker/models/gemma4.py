@@ -98,7 +98,7 @@ class Gemma4Adapter(ModelAdapter):
                 )
 
             inputs = self._processor(
-                images=[pil_img] * len(FOUR_PASS_SPECS),
+                images=[[pil_img] for _ in FOUR_PASS_SPECS],
                 text=texts,
                 padding=True,
                 return_tensors="pt",
@@ -122,7 +122,7 @@ class Gemma4Adapter(ModelAdapter):
                 )
                 results[pass_name] = try_parse_json(decoded)
             return results
-        except torch.cuda.OutOfMemoryError:
+        except (torch.cuda.OutOfMemoryError, ValueError):
             torch.cuda.empty_cache()
             return None
 
