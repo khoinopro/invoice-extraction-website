@@ -21,7 +21,11 @@ class JobDispatcher(ABC):
 
 class CeleryDispatcher(JobDispatcher):
     def enqueue(self, *, job_id: str, document_id: str, model: ModelName) -> None:
-        if model in GPU_MODELS and settings.gpu_worker_url:
+        # Route GPU models to Modal, and CPU models too when not running inline locally
+        use_webhook = bool(settings.gpu_worker_url) and (
+            model in GPU_MODELS or not settings.local_inline_worker
+        )
+        if use_webhook:
             headers = {}
             payload: dict[str, str] = {
                 "job_id": job_id,

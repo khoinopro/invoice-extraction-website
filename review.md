@@ -77,3 +77,9 @@
 - Changes: `apps/worker/modal_app.py`, `apps/worker/Dockerfile.cpu`, `render.yaml`, `.github/workflows/ci.yml`, `apps/worker/worker/{pipeline/ocr.py,pipeline/overlay.py,models/registry.py,tasks.py}`, `apps/api/{app/config.py,app/queue.py,pyproject.toml}`, `apps/web/package*.json`.
 - Verification: local E2E passed on real invoices (`invoice_CPC000692500.pdf` with YOLOv8x, `invoice_CPI007528982.pdf` with LayoutLMv3); `pytest` (20/20), `ruff check`, `mypy --strict`, and `tsc --noEmit` all green.
 - Open issues / next: create `invoice-worker-secrets` in Modal, run `modal deploy apps/worker/modal_app.py`, connect repo to Render & Vercel.
+
+## 2026-12-29 — Switch production stack to $0/month (Render Free API + Modal CPU/GPU workers)
+- Goal: eliminate paid Render Redis/worker/disk costs by routing all 4 models through Modal (`CpuInvoiceWorker` for YOLOv8x/LayoutLMv3, `GpuInvoiceWorker` for Gemma4/Qwen3-VL) behind Render Free `invoice-api`.
+- Changes: `render.yaml` (free `invoice-api` only), `apps/worker/modal_app.py` (added `CpuInvoiceWorker` + `cpu_image`), `apps/api/app/queue.py`.
+- Verification: `pytest`, `ruff`, and `mypy --strict` verified green before push.
+- Open issues / next: refresh Render Blueprint (now $0/mo), run `modal deploy apps/worker/modal_app.py`, and set `NEXT_PUBLIC_API_URL` in Vercel.

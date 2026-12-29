@@ -1,15 +1,10 @@
 services:
-  - type: redis
-    name: invoice-redis
-    plan: starter
-    ipAllowList: []
-
   - type: web
     name: invoice-api
     runtime: docker
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: SUPABASE_URL
@@ -26,41 +21,3 @@ services:
         sync: false
       - key: GPU_WORKER_SECRET
         sync: false
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: invoice-redis
-          property: connectionString
-
-  - type: worker
-    name: invoice-worker-cpu
-    runtime: docker
-    dockerfilePath: ./apps/worker/Dockerfile.cpu
-    dockerContext: .
-    plan: standard # >= 4 GB RAM for YOLOv8x + LayoutLMv3 + PaddleOCR
-    disk:
-      name: cpu-weights-cache
-      mountPath: /data/weights
-      sizeGB: 5
-    envVars:
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: SUPABASE_STORAGE_BUCKET
-        value: invoices
-      - key: HF_TOKEN
-        sync: false
-      - key: HF_WEIGHTS_REPO
-        value: Kldt2k4/invoice-extraction-weights
-      - key: MODEL_WEIGHTS_DIR
-        value: /data/weights
-      - key: HF_HOME
-        value: /data/weights/hf_cache
-      - key: FLAGS_use_mkldnn
-        value: "0"
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: invoice-redis
-          property: connectionString
