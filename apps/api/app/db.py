@@ -65,6 +65,14 @@ class InvoiceRepository(ABC):
     ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
         """Update field value/verified flag, log correction, and re-run FR-4.5 validation."""
 
+    @abstractmethod
+    def delete_document(self, *, document_id: str, user_id: str) -> dict[str, Any] | None:
+        """Delete a single document owned by user_id and return the deleted row."""
+
+    @abstractmethod
+    def delete_failed_documents(self, *, user_id: str) -> list[dict[str, Any]]:
+        """Delete all failed documents owned by user_id and return the deleted rows."""
+
 
 class SupabaseRepository(InvoiceRepository):
     """PostgREST repository backed by Supabase Postgres (service-role key, owner-filtered)."""
@@ -188,6 +196,28 @@ class SupabaseRepository(InvoiceRepository):
         resp.raise_for_status()
         rows: list[dict[str, Any]] = resp.json()
         return rows[0] if rows else None
+
+    def delete_document(self, *, document_id: str, user_id: str) -> dict[str, Any] | None:
+        resp = httpx.delete(
+            f"{self._rest}/documents",
+            headers=self._headers(),
+            params={"id": f"eq.{document_id}", "user_id": f"eq.{user_id}"},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        rows: list[dict[str, Any]] = resp.json()
+        return rows[0] if rows else None
+
+    def delete_failed_documents(self, *, user_id: str) -> list[dict[str, Any]]:
+        resp = httpx.delete(
+            f"{self._rest}/documents",
+            headers=self._headers(),
+            params={"user_id": f"eq.{user_id}", "status": "eq.failed"},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        rows: list[dict[str, Any]] = resp.json()
+        return rows
 
     def get_job(self, *, job_id: str, user_id: str) -> dict[str, Any] | None:
         resp = httpx.get(
@@ -585,3 +615,17 @@ class InMemoryRepository(InvoiceRepository):
         res_row["final_json"] = unified.model_dump(mode="json")
         res_row["warnings"] = warnings_json
         return frow, warnings_json
+
+    def delete_document(self, *, document_id: str, user_id: str) -> dict[str, Any] | None:
+        doc = self.documents.get(document_id)
+        if doc is None or doc["user_id"] != user_id:
+            return None
+        return self.documents.pop(document_id)
+
+    def delete_failed_documents(self, *, user_id: str) -> list[dict[str, Any]]:
+        to_delete = [
+            doc_id
+            for doc_id, doc in self.documents.items()
+            if doc["user_id"] == user_id and doc["status"] == "failed"
+        ]
+        return [self.documents.pop(doc_id) for doc_id in to_delete]

@@ -102,6 +102,42 @@ def list_documents(
     return {"documents": repo.list_documents(user_id=user.id)}
 
 
+@router.delete("/documents/failed")
+def delete_failed_documents(
+    user: AuthenticatedUser = Depends(get_current_user),  # noqa: B008
+    repo: InvoiceRepository = Depends(get_repo),  # noqa: B008
+    storage: StorageBackend = Depends(get_storage),  # noqa: B008
+) -> dict[str, Any]:
+    deleted = repo.delete_failed_documents(user_id=user.id)
+    for doc in deleted:
+        storage_path = doc.get("storage_path")
+        if storage_path:
+            try:
+                storage.delete(str(storage_path))
+            except Exception:
+                pass
+    return {"deleted": len(deleted)}
+
+
+@router.delete("/documents/{document_id}")
+def delete_document(
+    document_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),  # noqa: B008
+    repo: InvoiceRepository = Depends(get_repo),  # noqa: B008
+    storage: StorageBackend = Depends(get_storage),  # noqa: B008
+) -> dict[str, Any]:
+    deleted = repo.delete_document(document_id=document_id, user_id=user.id)
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    storage_path = deleted.get("storage_path")
+    if storage_path:
+        try:
+            storage.delete(str(storage_path))
+        except Exception:
+            pass
+    return {"deleted": True, "document_id": document_id}
+
+
 @router.get("/jobs/{job_id}")
 def get_job_status(
     job_id: str,

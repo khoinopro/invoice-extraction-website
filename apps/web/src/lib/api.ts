@@ -91,6 +91,23 @@ export async function listDocuments(token: string): Promise<DocumentSummary[]> {
   return data.documents;
 }
 
+export async function deleteDocument(token: string, documentId: string): Promise<void> {
+  const resp = await fetch(`${API_BASE}/api/documents/${documentId}`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+  await handleJson<{ deleted: boolean }>(resp);
+}
+
+export async function deleteFailedDocuments(token: string): Promise<number> {
+  const resp = await fetch(`${API_BASE}/api/documents/failed`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+  const data = await handleJson<{ deleted: number }>(resp);
+  return data.deleted;
+}
+
 export async function getJobStatus(token: string, jobId: string): Promise<JobStatus> {
   const resp = await fetch(`${API_BASE}/api/jobs/${jobId}`, {
     headers: authHeaders(token),

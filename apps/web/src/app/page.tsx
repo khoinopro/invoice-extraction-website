@@ -7,6 +7,8 @@ import { OverlayViewer } from "@/components/OverlayViewer";
 import { ResultPanel } from "@/components/ResultPanel";
 import { UploadBar } from "@/components/UploadBar";
 import {
+  deleteDocument,
+  deleteFailedDocuments,
   downloadExport,
   getDocumentResult,
   getJobStatus,
@@ -154,6 +156,38 @@ export default function HomePage() {
     await downloadExport(jwt, resultData.document_id, format);
   }
 
+  async function handleDeleteOne(docId: string) {
+    const jwt = await getFreshToken();
+    if (!jwt) return;
+    setError(null);
+    try {
+      await deleteDocument(jwt, docId);
+      setDocs((prev) => prev.filter((d) => d.id !== docId));
+      if (selectedDocId === docId) {
+        setSelectedDocId(null);
+        setResultData(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete document.");
+    }
+  }
+
+  async function handleClearFailed() {
+    const jwt = await getFreshToken();
+    if (!jwt) return;
+    setError(null);
+    try {
+      await deleteFailedDocuments(jwt);
+      setDocs((prev) => prev.filter((d) => d.status !== "failed"));
+      if (selectedDocId && docs.some((d) => d.id === selectedDocId && d.status === "failed")) {
+        setSelectedDocId(null);
+        setResultData(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to clear failed documents.");
+    }
+  }
+
   async function handleSignOut() {
     const supabase = getSupabaseClient();
     await supabase.auth.signOut();
@@ -193,13 +227,23 @@ export default function HomePage() {
           <aside className="panel">
             <div className="panel-header">
               <h2>Documents ({docs.length})</h2>
+              {docs.some((d) => d.status === "failed") && (
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() => void handleClearFailed()}
+                  title="Delete all failed documents"
+                >
+                  Clear failed ({docs.filter((d) => d.status === "failed").length})
+                </button>
+              )}
             </div>
             {docs.length === 0 ? (
               <p className="muted">Upload your first invoice PDF above.</p>
             ) : (
               <ul className="doc-list">
                 {docs.map((d) => (
-                  <li key={d.id}>
+                  <li key={d.id} style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
                     <button
                       type="button"
                       className={selectedDocId === d.id ? "doc-item active" : "doc-item"}
@@ -212,6 +256,18 @@ export default function HomePage() {
                         {d.status}
                       </span>
                     </button>
+                    {d.status === "failed" && (
+                      <button
+                        type="button"
+                        className="btn small"
+                        style={{ padding: "0.35rem 0.5rem", flexShrink: 0 }}
+                        onClick={() => void handleDeleteOne(d.id)}
+                        title="Delete failed document"
+                        aria-label={`Delete ${d.filename}`}
+                      >
+                        ×
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

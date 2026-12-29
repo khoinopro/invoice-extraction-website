@@ -130,7 +130,7 @@ def test_full_upload_result_edit_export_and_rls_isolation() -> None:
         assert exp_csv.status_code == 200
         assert "OIL FILTER" in exp_csv.text
 
-        # 7. Cross-user isolation: User B cannot read User A's document/job/field
+        # 7. Cross-user isolation: User B cannot read or delete User A's document/job/field
         client_b = _make_client("user-b", repo, storage, dispatcher)
         assert client_b.get(f"/api/documents/{doc_id}/result").status_code == 404
         assert client_b.get(f"/api/jobs/{job_id}").status_code == 404
@@ -138,5 +138,22 @@ def test_full_upload_result_edit_export_and_rls_isolation() -> None:
             client_b.patch(f"/api/fields/{due_field['id']}", json={"value": "0.00"}).status_code
             == 404
         )
+        assert client_b.delete(f"/api/documents/{doc_id}").status_code == 404
+
+        # 8. Delete failed documents (only deletes user-a's failed docs, keeps done doc)
+        client_a = _make_client("user-a", repo, storage, dispatcher)
+        failed_doc, _ = repo.create_document_and_job(
+            user_id="user-a",
+            filename="broken.pdf",
+            storage_path="user-a/broken/original.pdf",
+            model="gemma4",
+            model_version="final_adapter_v1",
+        )
+        repo.documents[str(failed_doc["id"])]["status"] = "failed"
+        del_failed = client_a.delete("/api/documents/failed")
+        assert del_failed.status_code == 200
+        assert del_failed.json() == {"deleted": 1}
+        assert str(failed_doc["id"]) not in repo.documents
+        assert doc_id in repo.documents
     finally:
         app.dependency_overrides.clear()
