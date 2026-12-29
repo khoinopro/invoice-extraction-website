@@ -316,11 +316,12 @@ def make_repetition_stopping_criteria(
 
     class RepetitionStoppingCriteria(StoppingCriteria):  # type: ignore[misc]
         def __call__(self, input_ids: Any, scores: Any, **kwargs: Any) -> bool:
-            generated = input_ids[0][prompt_length:].tolist()
-            if len(generated) < max(check_after, window * repeats):
+            gen_len = int(input_ids.shape[1]) - prompt_length
+            min_len = max(check_after, window * repeats)
+            if gen_len < min_len or gen_len % 16 != 0:
                 return False
-            tail = generated[-window * repeats :]
-            chunks = [tail[i * window : (i + 1) * window] for i in range(repeats)]
+            generated = input_ids[0][-window * repeats :].tolist()
+            chunks = [generated[i * window : (i + 1) * window] for i in range(repeats)]
             return all(chunk == chunks[0] for chunk in chunks[1:])
 
     return RepetitionStoppingCriteria()

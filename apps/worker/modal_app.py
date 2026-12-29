@@ -167,7 +167,7 @@ class CpuInvoiceWorker:
 @app.cls(
     image=gpu_image,
     gpu=["A10G", "L4", "T4"],
-    timeout=600,
+    timeout=900,
     scaledown_window=60,
     volumes={"/vol": weights_volume},
     secrets=[SECRET],

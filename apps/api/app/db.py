@@ -126,7 +126,7 @@ class SupabaseRepository(InvoiceRepository):
         job: dict[str, Any] = job_resp.json()[0]
         return doc, job
 
-    def _is_stale(self, iso_ts: str | None, *, max_age_seconds: int = 720) -> bool:
+    def _is_stale(self, iso_ts: str | None, *, max_age_seconds: int = 1020) -> bool:
         if not iso_ts:
             return False
         try:

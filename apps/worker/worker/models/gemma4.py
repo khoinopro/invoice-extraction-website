@@ -26,8 +26,9 @@ from worker.models.vlm_common import (
 )
 from worker.pipeline.ocr import OcrEngine, RapidOcrEngine
 
-# Explicit HF repo ID — overrides local ModelScope cache path in adapter_config.json
+# Explicit HF repo IDs — override local ModelScope cache path in adapter_config.json
 GEMMA4_BASE_MODEL_ID = "unsloth/gemma-4-E4B-it-unsloth-bnb-4bit"
+GEMMA4_BF16_MODEL_ID = "unsloth/gemma-4-E4B-it"
 
 
 class Gemma4Adapter(ModelAdapter):
@@ -56,14 +57,31 @@ class Gemma4Adapter(ModelAdapter):
         os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
         os.environ["TORCH_COMPILE_DISABLE"] = "1"
         os.environ["TORCHDYNAMO_DISABLE"] = "1"
+        import torch
         from peft import PeftModel
         from unsloth import FastVisionModel
 
-        base_model, processor = FastVisionModel.from_pretrained(
-            self.base_model_id,
-            load_in_4bit=True,
+        use_bf16 = (
+            self.base_model_id == GEMMA4_BASE_MODEL_ID
+            and torch.cuda.is_available()
+            and torch.cuda.get_device_properties(0).total_memory >= 22 * 1024**3
         )
-        model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
+        if use_bf16:
+            base_model, processor = FastVisionModel.from_pretrained(
+                GEMMA4_BF16_MODEL_ID,
+                load_in_4bit=False,
+                dtype=torch.bfloat16,
+            )
+            model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
+            model = model.merge_and_unload()
+            print("[gemma4] loaded bf16 with merged LoRA on >=22GB GPU", flush=True)
+        else:
+            base_model, processor = FastVisionModel.from_pretrained(
+                self.base_model_id,
+                load_in_4bit=True,
+            )
+            model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
+            print("[gemma4] loaded 4-bit bnb + LoRA", flush=True)
         FastVisionModel.for_inference(model)
         self._model = model
         self._processor = processor

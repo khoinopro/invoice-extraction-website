@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from copy import deepcopy
 from pathlib import Path
@@ -51,27 +52,20 @@ class Qwen3VLAdapter(ModelAdapter):
     def load(self) -> None:
         if self._model is not None:
             return
-        import torch
+        os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
+        os.environ["TORCH_COMPILE_DISABLE"] = "1"
+        os.environ["TORCHDYNAMO_DISABLE"] = "1"
         from peft import PeftModel
-        from transformers import (
-            AutoProcessor,
-            BitsAndBytesConfig,
-            Qwen3VLForConditionalGeneration,
-        )
+        from unsloth import FastVisionModel
 
-        bnb_cfg = BitsAndBytesConfig(  # type: ignore[no-untyped-call]
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_compute_dtype=torch.bfloat16,
-        )
-        base_model = Qwen3VLForConditionalGeneration.from_pretrained(
+        base_model, processor = FastVisionModel.from_pretrained(
             self.base_model_id,
-            quantization_config=bnb_cfg,
-            device_map="auto",
+            load_in_4bit=True,
         )
-        self._model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
-        self._model.eval()
-        self._processor = AutoProcessor.from_pretrained(str(self.adapter_dir))  # type: ignore[no-untyped-call]
+        model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
+        FastVisionModel.for_inference(model)
+        self._model = model
+        self._processor = processor
 
     def _stop_token_ids(self) -> list[int]:
         tok = getattr(self._processor, "tokenizer", None)
