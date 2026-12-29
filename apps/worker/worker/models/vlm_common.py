@@ -90,7 +90,7 @@ Use one object per visible row. Include only visible fields and stop once all vi
 """
 
 FOUR_PASS_SPECS: tuple[tuple[str, str, int], ...] = (
-    ("identity", IDENTITY_PROMPT, 640),
+    ("identity", IDENTITY_PROMPT, 1024),
     ("amounts", AMOUNTS_PROMPT, 320),
     ("tax_details", TAX_DETAILS_PROMPT, 384),
     ("line_items", LINE_ITEMS_PROMPT, 1400),
@@ -124,16 +124,33 @@ def try_parse_json(raw_text: str) -> dict[str, Any]:
     except json.JSONDecodeError:
         pass
 
-    # Lightweight truncation recovery: close open quotes/brackets
-    repaired = candidate.rstrip(", \n\r\t")
-    open_braces = repaired.count("{") - repaired.count("}")
-    open_brackets = repaired.count("[") - repaired.count("]")
-    repaired = repaired + ("]" * max(0, open_brackets)) + ("}" * max(0, open_braces))
+    # Prefer json_repair if installed (handles mid-string/mid-key truncation)
     try:
-        parsed = json.loads(repaired)
-        return parsed if isinstance(parsed, dict) else {}
-    except json.JSONDecodeError:
-        return {}
+        import json_repair
+
+        repaired_obj = json_repair.loads(candidate)
+        if isinstance(repaired_obj, dict):
+            return repaired_obj
+    except Exception:
+        pass
+
+    # Fallback: trim back to each closing brace/bracket from the right and close remaining opens
+    for cut in range(len(candidate), 0, -1):
+        if candidate[cut - 1] not in ("}", "]"):
+            continue
+        prefix = candidate[:cut].rstrip(", \n\r\t")
+        open_braces = prefix.count("{") - prefix.count("}")
+        open_brackets = prefix.count("[") - prefix.count("]")
+        if open_braces < 0 or open_brackets < 0:
+            continue
+        attempt = prefix + ("]" * open_brackets) + ("}" * open_braces)
+        try:
+            parsed = json.loads(attempt)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
+    return {}
 
 
 def merge_four_pass_docile(
@@ -297,7 +314,7 @@ def make_repetition_stopping_criteria(
     """Create a Transformers StoppingCriteria that halts generation on looping tails."""
     from transformers import StoppingCriteria
 
-    class RepetitionStoppingCriteria(StoppingCriteria):  # type: ignore[misc]
+    class RepetitionStoppingCriteria(StoppingCriteria):
         def __call__(self, input_ids: Any, scores: Any, **kwargs: Any) -> bool:
             generated = input_ids[0][prompt_length:].tolist()
             if len(generated) < max(check_after, window * repeats):

@@ -17,6 +17,7 @@ Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields 
 | [10-build-plan-and-milestones.md](10-build-plan-and-milestones.md) | Phased roadmap, pre-M1 blockers, risks |
 | [11-acceptance-and-testing.md](11-acceptance-and-testing.md) | Test strategy, confidence & IoU evaluation, definition of done |
 | [12-agent-harness.md](12-agent-harness.md) | AI-assisted workflow: context, tools, verification, observability, guardrails |
+| [13-deployment-guide.md](13-deployment-guide.md) | Step-by-step deployment runbook (Phase 1 CPU on Render/Vercel/Cloudflare → Phase 2 GPU on Modal) |
 
 ## Reference folders (in workspace)
 | Folder | Role |

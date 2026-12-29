@@ -23,14 +23,37 @@ class CeleryDispatcher(JobDispatcher):
     def enqueue(self, *, job_id: str, document_id: str, model: ModelName) -> None:
         if model in GPU_MODELS and settings.gpu_worker_url:
             headers = {}
+            payload: dict[str, str] = {
+                "job_id": job_id,
+                "document_id": document_id,
+                "model": model,
+            }
             if settings.gpu_worker_secret:
                 headers["X-Worker-Secret"] = settings.gpu_worker_secret
+                payload["worker_secret"] = settings.gpu_worker_secret
             httpx.post(
                 settings.gpu_worker_url,
-                json={"job_id": job_id, "document_id": document_id, "model": model},
+                json=payload,
                 headers=headers,
                 timeout=15.0,
             ).raise_for_status()
+            return
+
+        if settings.local_inline_worker:
+            import os
+            import threading
+
+            os.environ.setdefault("SUPABASE_URL", settings.supabase_url)
+            os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", settings.supabase_service_role_key)
+            os.environ.setdefault("SUPABASE_STORAGE_BUCKET", settings.supabase_storage_bucket)
+
+            from worker.tasks import _execute_extraction_job
+
+            threading.Thread(
+                target=_execute_extraction_job,
+                args=(job_id, document_id, model),
+                daemon=True,
+            ).start()
             return
 
         from celery import Celery

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     gpu_worker_url: str = ""
     gpu_worker_secret: str = ""
+    local_inline_worker: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

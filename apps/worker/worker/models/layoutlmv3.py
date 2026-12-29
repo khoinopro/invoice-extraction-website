@@ -85,7 +85,7 @@ class LayoutLMv3Adapter(ModelAdapter):
         self._id2label = load_label_config(self.label_config_path)
         num_labels = len(self._id2label)
 
-        class ModelModule(nn.Module):  # type: ignore[misc]
+        class ModelModule(nn.Module):
             def __init__(self, n_classes: int) -> None:
                 super().__init__()
                 self.model = LayoutLMv3ForTokenClassification.from_pretrained(
@@ -113,7 +113,7 @@ class LayoutLMv3Adapter(ModelAdapter):
         self._device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         feature_extractor = LayoutLMv3ImageProcessor(apply_ocr=False)
         tokenizer = LayoutLMv3TokenizerFast.from_pretrained(BASE_MODEL_NAME)
-        self._processor = LayoutLMv3Processor(
+        self._processor = LayoutLMv3Processor(  # type: ignore[no-untyped-call]
             tokenizer=tokenizer,
             image_processor=feature_extractor,
         )

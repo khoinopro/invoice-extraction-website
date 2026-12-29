@@ -10,7 +10,7 @@ import httpx
 from invoice_schema import ModelName, to_docile
 
 from worker.celery_app import celery_app
-from worker.models.registry import create_adapter
+from worker.models.registry import get_cached_adapter
 from worker.pipeline.overlay import render_overlay
 from worker.pipeline.pdf import render_document
 
@@ -42,6 +42,13 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
         json={"status": "processing", "started_at": now_iso},
         timeout=15.0,
     ).raise_for_status()
+    httpx.patch(
+        f"{rest}/documents",
+        headers=headers,
+        params={"id": f"eq.{document_id}"},
+        json={"status": "processing"},
+        timeout=15.0,
+    ).raise_for_status()
 
     try:
         doc_resp = httpx.get(
@@ -69,10 +76,10 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
             tmp_dir = Path(tmp)
             input_path = tmp_dir / f"input{suffix}"
             input_path.write_bytes(file_resp.content)
-            pages = render_document(input_path, tmp_dir / "pages", dpi=300)
+            pages = render_document(input_path, tmp_dir / "pages", dpi=180)
 
             model_lit = cast(ModelName, model_name)
-            adapter = create_adapter(model_lit)
+            adapter = get_cached_adapter(model_lit)
             result = adapter.predict([p.image_path for p in pages], document_id=document_id)
 
             overlay_path: str | None = None

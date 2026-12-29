@@ -71,3 +71,9 @@
 - Changes: `apps/web/{package.json,src/lib/{supabase,api}.ts,src/components/{AuthPanel,UploadBar,OverlayViewer,ResultPanel}.tsx,src/app/{globals.css,layout.tsx,page.tsx}}`.
 - Verification: `npm --prefix apps/web run typecheck` (0 errors) and `npm --prefix apps/web run build` (compiled & prerendered cleanly).
 - Open issues / next: upgrade `next` from `15.1.0` to patched `15.x` before Vercel deploy (CVE-2025-66478 warning); ready for M4/M5 (compare view) or M6 (Vercel + Render + Modal deployment & GitHub Actions CI).
+
+## 2026-12-29 — M6 Cloud deployment configs (Modal GPU, Render, Vercel, CI) & worker fixes
+- Goal: add production deployment blueprints (Modal L4 GPU worker, Render API/CPU worker/Redis, GitHub Actions CI), upgrade Next.js to patched `15.5.x`, and ship PaddleOCR v3 / overlay / adapter-caching fixes verified in local E2E testing.
+- Changes: `apps/worker/modal_app.py`, `apps/worker/Dockerfile.cpu`, `render.yaml`, `.github/workflows/ci.yml`, `apps/worker/worker/{pipeline/ocr.py,pipeline/overlay.py,models/registry.py,tasks.py}`, `apps/api/{app/config.py,app/queue.py,pyproject.toml}`, `apps/web/package*.json`.
+- Verification: local E2E passed on real invoices (`invoice_CPC000692500.pdf` with YOLOv8x, `invoice_CPI007528982.pdf` with LayoutLMv3); `pytest` (20/20), `ruff check`, `mypy --strict`, and `tsc --noEmit` all green.
+- Open issues / next: create `invoice-worker-secrets` in Modal, run `modal deploy apps/worker/modal_app.py`, connect repo to Render & Vercel.

@@ -63,8 +63,68 @@ class Gemma4Adapter(ModelAdapter):
         )
         model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
         FastVisionModel.for_inference(model)
+        # Batched causal generation requires left padding
+        if hasattr(processor, "tokenizer") and processor.tokenizer is not None:
+            processor.tokenizer.padding_side = "left"
         self._model = model
         self._processor = processor
+
+    def _run_four_passes_batched(self, page_path: Path) -> dict[str, dict[str, Any]] | None:
+        """Run all 4 compact passes in a single GPU batch (returns None on OOM for fallback)."""
+        import torch
+
+        try:
+            with Image.open(page_path) as img:
+                pil_img = img.convert("RGB")
+
+            texts: list[str] = []
+            max_pixels = IMAGE_MAX_PIXELS_CANDIDATES[0]
+            for _, prompt, _ in FOUR_PASS_SPECS:
+                messages = [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "image", "image": str(page_path), "max_pixels": max_pixels},
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ]
+                texts.append(
+                    self._processor.apply_chat_template(
+                        messages,
+                        tokenize=False,
+                        add_generation_prompt=True,
+                    )
+                )
+
+            inputs = self._processor(
+                images=[pil_img] * len(FOUR_PASS_SPECS),
+                text=texts,
+                padding=True,
+                return_tensors="pt",
+            ).to(self._model.device)
+            prompt_len = int(inputs["input_ids"].shape[1])
+
+            gen_cfg = deepcopy(self._model.generation_config)
+            gen_cfg.max_new_tokens = max(toks for _, _, toks in FOUR_PASS_SPECS)
+            gen_cfg.do_sample = False
+            gen_cfg.repetition_penalty = 1.12
+            gen_cfg.use_cache = True
+
+            with torch.no_grad():
+                out_ids = self._model.generate(**inputs, generation_config=gen_cfg)
+
+            results: dict[str, dict[str, Any]] = {}
+            for idx, (pass_name, _, _) in enumerate(FOUR_PASS_SPECS):
+                decoded = self._processor.decode(
+                    out_ids[idx][prompt_len:],
+                    skip_special_tokens=True,
+                )
+                results[pass_name] = try_parse_json(decoded)
+            return results
+        except torch.cuda.OutOfMemoryError:
+            torch.cuda.empty_cache()
+            return None
 
     def _run_pass(self, page_path: Path, prompt: str, max_new_tokens: int) -> dict[str, Any]:
         import torch
@@ -141,9 +201,11 @@ class Gemma4Adapter(ModelAdapter):
                 page_w, page_h = float(rgb.width), float(rgb.height)
                 img_np = np.array(rgb, dtype=np.uint8)
 
-            pass_outputs: dict[str, dict[str, Any]] = {}
-            for pass_name, prompt, max_toks in FOUR_PASS_SPECS:
-                pass_outputs[pass_name] = self._run_pass(page_path, prompt, max_toks)
+            pass_outputs = self._run_four_passes_batched(page_path)
+            if pass_outputs is None:
+                pass_outputs = {}
+                for pass_name, prompt, max_toks in FOUR_PASS_SPECS:
+                    pass_outputs[pass_name] = self._run_pass(page_path, prompt, max_toks)
 
             merged = merge_four_pass_docile(
                 pass_outputs["identity"],

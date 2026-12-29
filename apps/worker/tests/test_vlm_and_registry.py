@@ -21,6 +21,12 @@ def test_try_parse_json_handles_fences_and_truncation() -> None:
     truncated = '{"fields": {"document_id": {"text": "INV-2"}}'
     assert try_parse_json(truncated)["fields"]["document_id"]["text"] == "INV-2"
 
+    mid_string = (
+        '{"fields": {"document_id": {"text": "CPI007529709", "bbox": [1,2,3,4]}, '
+        '"sender_address": {"text": "C/O Lockbox 9141'
+    )
+    assert try_parse_json(mid_string)["fields"]["document_id"]["text"] == "CPI007529709"
+
 
 def test_four_pass_merge_and_rapidocr_bbox_refinement() -> None:
     identity = {

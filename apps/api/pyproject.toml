@@ -41,7 +41,7 @@ strict = true
 mypy_path = ["packages/schema", "../../packages/schema"]
 
 [[tool.mypy.overrides]]
-module = ["celery", "celery.*"]
+module = ["celery", "celery.*", "worker", "worker.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
