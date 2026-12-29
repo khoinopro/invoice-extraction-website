@@ -72,69 +72,39 @@ class Qwen3VLAdapter(ModelAdapter):
         self._model = PeftModel.from_pretrained(base_model, str(self.adapter_dir))
         self._model.eval()
         self._processor = AutoProcessor.from_pretrained(str(self.adapter_dir))  # type: ignore[no-untyped-call]
-        if hasattr(self._processor, "tokenizer") and self._processor.tokenizer is not None:
-            self._processor.tokenizer.padding_side = "left"
 
-    def _run_four_passes_batched(self, page_path: Path) -> dict[str, dict[str, Any]] | None:
-        """Run all 4 compact passes in a single GPU batch (returns None on OOM for fallback)."""
-        import torch
+    def _stop_token_ids(self) -> list[int]:
+        tok = getattr(self._processor, "tokenizer", None)
+        if tok is None:
+            return []
+        ids: list[int] = []
+        eos = getattr(tok, "eos_token_id", None)
+        if isinstance(eos, int):
+            ids.append(eos)
+        elif isinstance(eos, (list, tuple)):
+            ids.extend(int(x) for x in eos if isinstance(x, int))
+        vocab = tok.get_vocab() if hasattr(tok, "get_vocab") else {}
+        for special in ("<|im_end|>", "<|endoftext|>"):
+            if special in vocab:
+                tid = tok.convert_tokens_to_ids(special)
+                if isinstance(tid, int) and tid not in ids:
+                    ids.append(tid)
+        return ids
 
-        try:
-            with Image.open(page_path) as img:
-                pil_img = img.convert("RGB")
-
-            texts: list[str] = []
-            max_pixels = IMAGE_MAX_PIXELS_CANDIDATES[0]
-            for _, prompt, _ in FOUR_PASS_SPECS:
-                messages = [
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "image", "image": str(page_path), "max_pixels": max_pixels},
-                            {"type": "text", "text": prompt},
-                        ],
-                    }
-                ]
-                texts.append(
-                    self._processor.apply_chat_template(
-                        messages,
-                        tokenize=False,
-                        add_generation_prompt=True,
-                    )
-                )
-
-            inputs = self._processor(
-                images=[[pil_img] for _ in FOUR_PASS_SPECS],
-                text=texts,
-                padding=True,
-                return_tensors="pt",
-            ).to(self._model.device)
-            prompt_len = int(inputs["input_ids"].shape[1])
-
-            gen_cfg = deepcopy(self._model.generation_config)
-            gen_cfg.max_new_tokens = max(toks for _, _, toks in FOUR_PASS_SPECS)
-            gen_cfg.do_sample = False
-            gen_cfg.repetition_penalty = 1.12
-            gen_cfg.use_cache = True
-
-            with torch.no_grad():
-                out_ids = self._model.generate(**inputs, generation_config=gen_cfg)
-
-            results: dict[str, dict[str, Any]] = {}
-            for idx, (pass_name, _, _) in enumerate(FOUR_PASS_SPECS):
-                decoded = self._processor.decode(
-                    out_ids[idx][prompt_len:],
-                    skip_special_tokens=True,
-                )
-                results[pass_name] = try_parse_json(decoded)
-            return results
-        except (torch.cuda.OutOfMemoryError, ValueError):
-            torch.cuda.empty_cache()
-            return None
-
-    def _run_pass(self, page_path: Path, prompt: str, max_new_tokens: int) -> dict[str, Any]:
+    def _run_pass(
+        self,
+        page_path: Path,
+        pass_name: str,
+        prompt: str,
+        max_new_tokens: int,
+    ) -> dict[str, Any]:
         import torch
         from transformers import StoppingCriteriaList
+
+        t_pass = time.perf_counter()
+        stop_ids = self._stop_token_ids()
+        tok = getattr(self._processor, "tokenizer", None)
+        pad_id = getattr(tok, "pad_token_id", None) if tok is not None else None
 
         for max_pixels in IMAGE_MAX_PIXELS_CANDIDATES:
             try:
@@ -167,6 +137,10 @@ class Qwen3VLAdapter(ModelAdapter):
                 gen_cfg.do_sample = False
                 gen_cfg.repetition_penalty = 1.12
                 gen_cfg.use_cache = True
+                if stop_ids:
+                    gen_cfg.eos_token_id = stop_ids
+                if isinstance(pad_id, int):
+                    gen_cfg.pad_token_id = pad_id
 
                 stopper = StoppingCriteriaList(
                     [
@@ -184,6 +158,12 @@ class Qwen3VLAdapter(ModelAdapter):
                     )
                 gen_tokens = out_ids[0][prompt_len:]
                 decoded = self._processor.decode(gen_tokens, skip_special_tokens=True)
+                elapsed = time.perf_counter() - t_pass
+                print(
+                    f"[qwen3vl] pass={pass_name} tokens={len(gen_tokens)}/{max_new_tokens} "
+                    f"elapsed={elapsed:.1f}s",
+                    flush=True,
+                )
                 return try_parse_json(decoded)
             except torch.cuda.OutOfMemoryError:
                 torch.cuda.empty_cache()
@@ -208,11 +188,9 @@ class Qwen3VLAdapter(ModelAdapter):
                 page_w, page_h = float(rgb.width), float(rgb.height)
                 img_np = np.array(rgb, dtype=np.uint8)
 
-            pass_outputs = self._run_four_passes_batched(page_path)
-            if pass_outputs is None:
-                pass_outputs = {}
-                for pass_name, prompt, max_toks in FOUR_PASS_SPECS:
-                    pass_outputs[pass_name] = self._run_pass(page_path, prompt, max_toks)
+            pass_outputs: dict[str, dict[str, Any]] = {}
+            for pass_name, prompt, max_toks in FOUR_PASS_SPECS:
+                pass_outputs[pass_name] = self._run_pass(page_path, pass_name, prompt, max_toks)
 
             merged = merge_four_pass_docile(
                 pass_outputs["identity"],
