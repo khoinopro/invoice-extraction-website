@@ -1,0 +1,31 @@
+name: CD (Modal Worker)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/worker/**"
+      - "packages/schema/**"
+      - ".github/workflows/cd.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy-modal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Modal CLI
+        run: pip install --no-cache-dir modal
+      - name: Deploy Modal CPU & GPU workers
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "Skipping Modal deploy: add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET in GitHub repo Settings -> Secrets -> Actions."
+            exit 0
+          fi
+          modal deploy apps/worker/modal_app.py
