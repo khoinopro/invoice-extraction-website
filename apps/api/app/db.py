@@ -126,6 +126,41 @@ class SupabaseRepository(InvoiceRepository):
         job: dict[str, Any] = job_resp.json()[0]
         return doc, job
 
+    def _is_stale(self, iso_ts: str | None, *, max_age_seconds: int = 720) -> bool:
+        if not iso_ts:
+            return False
+        try:
+            dt = datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - dt).total_seconds() > max_age_seconds
+
+    def _fail_stale_document(self, doc_id: str) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            httpx.patch(
+                f"{self._rest}/documents",
+                headers=self._headers(),
+                params={"id": f"eq.{doc_id}", "status": "in.(queued,processing)"},
+                json={"status": "failed"},
+                timeout=10.0,
+            )
+            httpx.patch(
+                f"{self._rest}/jobs",
+                headers=self._headers(),
+                params={"document_id": f"eq.{doc_id}", "status": "in.(queued,processing)"},
+                json={
+                    "status": "failed",
+                    "error": "Worker timed out or was preempted.",
+                    "finished_at": now_iso,
+                },
+                timeout=10.0,
+            )
+        except httpx.HTTPError:
+            pass
+
     def list_documents(self, *, user_id: str) -> list[dict[str, Any]]:
         resp = httpx.get(
             f"{self._rest}/documents",
@@ -135,6 +170,12 @@ class SupabaseRepository(InvoiceRepository):
         )
         resp.raise_for_status()
         rows: list[dict[str, Any]] = resp.json()
+        for row in rows:
+            if row.get("status") in ("queued", "processing") and self._is_stale(
+                row.get("created_at")
+            ):
+                self._fail_stale_document(str(row["id"]))
+                row["status"] = "failed"
         return rows
 
     def get_document(self, *, document_id: str, user_id: str) -> dict[str, Any] | None:
@@ -161,7 +202,15 @@ class SupabaseRepository(InvoiceRepository):
             return None
         job = rows[0]
         doc = self.get_document(document_id=str(job["document_id"]), user_id=user_id)
-        return job if doc is not None else None
+        if doc is None:
+            return None
+        if job.get("status") in ("queued", "processing") and self._is_stale(
+            job.get("started_at") or job.get("created_at")
+        ):
+            self._fail_stale_document(str(job["document_id"]))
+            job["status"] = "failed"
+            job["error"] = "Worker timed out or was preempted."
+        return job
 
     def save_extraction_result(
         self,

@@ -53,7 +53,9 @@ class Gemma4Adapter(ModelAdapter):
     def load(self) -> None:
         if self._model is not None:
             return
-        os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
+        os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
+        os.environ["TORCH_COMPILE_DISABLE"] = "1"
+        os.environ["TORCHDYNAMO_DISABLE"] = "1"
         from peft import PeftModel
         from unsloth import FastVisionModel
 

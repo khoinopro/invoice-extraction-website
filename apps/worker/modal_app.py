@@ -56,6 +56,13 @@ cpu_image = (
         copy=True,
     )
     .run_commands("pip install --no-deps -e /app/packages/schema -e /app/apps/worker")
+    .env(
+        {
+            "UNSLOTH_COMPILE_DISABLE": "1",
+            "TORCH_COMPILE_DISABLE": "1",
+            "TORCHDYNAMO_DISABLE": "1",
+        }
+    )
 )
 
 gpu_image = (
@@ -88,6 +95,13 @@ gpu_image = (
         copy=True,
     )
     .run_commands("pip install --no-deps -e /app/packages/schema -e /app/apps/worker")
+    .env(
+        {
+            "UNSLOTH_COMPILE_DISABLE": "1",
+            "TORCH_COMPILE_DISABLE": "1",
+            "TORCHDYNAMO_DISABLE": "1",
+        }
+    )
 )
 
 SECRET = modal.Secret.from_name("invoice-worker-secrets")
@@ -162,6 +176,8 @@ class GpuInvoiceWorker:
     @modal.enter()
     def setup(self) -> None:
         os.environ["HF_HOME"] = "/vol/hf_cache"
+        os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
+        os.environ["TORCH_COMPILE_DISABLE"] = "1"
         os.environ["TORCHDYNAMO_DISABLE"] = "1"
         weights_dir = _ensure_weights("gpu")
         os.environ["MODEL_WEIGHTS_DIR"] = str(weights_dir)
