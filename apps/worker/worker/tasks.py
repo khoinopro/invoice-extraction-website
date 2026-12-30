@@ -83,14 +83,8 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
             result = adapter.predict([p.image_path for p in pages], document_id=document_id)
 
             overlay_path: str | None = None
+            page_records: list[dict[str, Any]] = []
             if pages:
-                local_overlay = render_overlay(
-                    pages[0].image_path,
-                    result,
-                    tmp_dir / f"overlay-{model_name}-page-1.png",
-                    page_no=1,
-                )
-                overlay_path = f"{doc['user_id']}/{document_id}/overlays/{model_name}-page-1.png"
                 up_headers: dict[str, str] = {
                     "apikey": service_key,
                     "Content-Type": "image/png",
@@ -98,12 +92,46 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
                 }
                 if not service_key.startswith("sb_"):
                     up_headers["Authorization"] = f"Bearer {service_key}"
-                httpx.post(
-                    f"{supabase_url}/storage/v1/object/{bucket}/{overlay_path}",
-                    headers=up_headers,
-                    content=local_overlay.read_bytes(),
-                    timeout=30.0,
-                ).raise_for_status()
+
+                for page in pages:
+                    local_overlay = render_overlay(
+                        page.image_path,
+                        result,
+                        tmp_dir / f"overlay-{model_name}-page-{page.page_no}.png",
+                        page_no=page.page_no,
+                    )
+                    remote_path = (
+                        f"{doc['user_id']}/{document_id}/overlays/"
+                        f"{model_name}-page-{page.page_no}.png"
+                    )
+                    httpx.post(
+                        f"{supabase_url}/storage/v1/object/{bucket}/{remote_path}",
+                        headers=up_headers,
+                        content=local_overlay.read_bytes(),
+                        timeout=30.0,
+                    ).raise_for_status()
+                    if page.page_no == 1:
+                        overlay_path = remote_path
+                    page_records.append(
+                        {
+                            "document_id": document_id,
+                            "page_no": page.page_no,
+                            "image_path": remote_path,
+                            "width": page.width,
+                            "height": page.height,
+                        }
+                    )
+
+        if page_records:
+            page_headers = dict(headers)
+            page_headers["Prefer"] = "resolution=merge-duplicates,return=representation"
+            httpx.post(
+                f"{rest}/pages",
+                headers=page_headers,
+                params={"on_conflict": "document_id,page_no"},
+                json=page_records,
+                timeout=20.0,
+            ).raise_for_status()
 
         res_resp = httpx.post(
             f"{rest}/extraction_results",

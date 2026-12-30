@@ -39,11 +39,17 @@ export interface FieldRow {
   verified: boolean;
 }
 
+export interface PageOverlay {
+  page_no: number;
+  overlay_url: string;
+}
+
 export interface DocumentResultResponse {
   document_id: string;
   filename: string;
   original_url: string;
   overlay_url?: string | null;
+  page_overlays?: PageOverlay[];
   result: UnifiedExtractionResult;
   warnings: ValidationWarning[];
   field_rows: FieldRow[];

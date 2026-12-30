@@ -1,9 +1,11 @@
 "use client";
 
-import type { FieldRow } from "@/lib/api";
+import { useEffect, useState } from "react";
+import type { FieldRow, PageOverlay } from "@/lib/api";
 
 interface OverlayViewerProps {
   imageUrl?: string | null;
+  pageOverlays?: PageOverlay[];
   fields: FieldRow[];
   selectedLabel: string | null;
   onSelectLabel: (label: string) => void;
@@ -11,11 +13,28 @@ interface OverlayViewerProps {
 
 export function OverlayViewer({
   imageUrl,
+  pageOverlays,
   fields,
   selectedLabel,
   onSelectLabel,
 }: OverlayViewerProps) {
-  if (!imageUrl) {
+  const pages: PageOverlay[] =
+    pageOverlays && pageOverlays.length > 0
+      ? pageOverlays
+      : imageUrl
+        ? [{ page_no: 1, overlay_url: imageUrl }]
+        : [];
+
+  const [activePage, setActivePage] = useState<number>(pages[0]?.page_no ?? 1);
+
+  useEffect(() => {
+    setActivePage(pages[0]?.page_no ?? 1);
+    // Reset to first page whenever the selected document's overlay URL changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageUrl, pageOverlays?.length]);
+
+  const current = pages.find((p) => p.page_no === activePage) ?? pages[0];
+  if (!current) {
     return (
       <div className="panel empty-viewer">
         <p className="muted">No rendered overlay available yet for this document.</p>
@@ -23,17 +42,38 @@ export function OverlayViewer({
     );
   }
 
+  const pageFields = fields.filter((f) => (f.page_no ?? 1) === current.page_no);
+
   return (
     <div className="panel viewer-panel">
       <div className="panel-header">
         <h2>Annotated Invoice Overlay</h2>
-        <span className="muted">Click any box or field row to highlight</span>
+        {pages.length > 1 ? (
+          <div className="btn-row" style={{ gap: "0.35rem" }}>
+            {pages.map((p) => (
+              <button
+                key={p.page_no}
+                type="button"
+                className={p.page_no === current.page_no ? "btn small primary" : "btn small"}
+                onClick={() => setActivePage(p.page_no)}
+              >
+                Page {p.page_no}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="muted">Click any box or field row to highlight</span>
+        )}
       </div>
       <div className="overlay-stage">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageUrl} alt="Invoice overlay" className="overlay-img" />
+        <img
+          src={current.overlay_url}
+          alt={`Invoice overlay page ${current.page_no}`}
+          className="overlay-img"
+        />
         <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="overlay-svg">
-          {fields.map((f) => {
+          {pageFields.map((f) => {
             if (!f.bbox || f.bbox.length !== 4) return null;
             const [x0, y0, x1, y1] = f.bbox;
             const active = selectedLabel === f.label;

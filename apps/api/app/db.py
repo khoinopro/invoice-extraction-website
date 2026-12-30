@@ -73,6 +73,10 @@ class InvoiceRepository(ABC):
     def delete_failed_documents(self, *, user_id: str) -> list[dict[str, Any]]:
         """Delete all failed documents owned by user_id and return the deleted rows."""
 
+    @abstractmethod
+    def list_pages(self, *, document_id: str, user_id: str) -> list[dict[str, Any]]:
+        """List rendered page overlay records for an owned document, ordered by page_no."""
+
 
 class SupabaseRepository(InvoiceRepository):
     """PostgREST repository backed by Supabase Postgres (service-role key, owner-filtered)."""
@@ -213,6 +217,19 @@ class SupabaseRepository(InvoiceRepository):
             f"{self._rest}/documents",
             headers=self._headers(),
             params={"user_id": f"eq.{user_id}", "status": "eq.failed"},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        rows: list[dict[str, Any]] = resp.json()
+        return rows
+
+    def list_pages(self, *, document_id: str, user_id: str) -> list[dict[str, Any]]:
+        if self.get_document(document_id=document_id, user_id=user_id) is None:
+            return []
+        resp = httpx.get(
+            f"{self._rest}/pages",
+            headers=self._headers(),
+            params={"document_id": f"eq.{document_id}", "order": "page_no.asc"},
             timeout=15.0,
         )
         resp.raise_for_status()
@@ -629,3 +646,8 @@ class InMemoryRepository(InvoiceRepository):
             if doc["user_id"] == user_id and doc["status"] == "failed"
         ]
         return [self.documents.pop(doc_id) for doc_id in to_delete]
+
+    def list_pages(self, *, document_id: str, user_id: str) -> list[dict[str, Any]]:
+        if self.get_document(document_id=document_id, user_id=user_id) is None:
+            return []
+        return []

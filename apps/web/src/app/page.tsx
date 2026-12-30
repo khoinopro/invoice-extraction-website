@@ -276,6 +276,7 @@ export default function HomePage() {
 
           <OverlayViewer
             imageUrl={resultData?.overlay_url ?? resultData?.original_url}
+            pageOverlays={resultData?.page_overlays}
             fields={resultData?.field_rows ?? []}
             selectedLabel={selectedLabel}
             onSelectLabel={setSelectedLabel}

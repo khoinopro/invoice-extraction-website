@@ -169,11 +169,21 @@ def get_document_result(
         if result_row.get("overlay_path")
         else None
     )
+    page_rows = repo.list_pages(document_id=document_id, user_id=user.id)
+    page_overlays = [
+        {
+            "page_no": int(p["page_no"]),
+            "overlay_url": storage.signed_url(str(p["image_path"])),
+        }
+        for p in page_rows
+        if p.get("image_path")
+    ]
     return {
         "document_id": document_id,
         "filename": doc["filename"],
         "original_url": storage.signed_url(str(doc["storage_path"])),
         "overlay_url": overlay_url,
+        "page_overlays": page_overlays,
         "result": result_row["final_json"],
         "warnings": result_row["warnings"],
         "field_rows": result_row.get("field_rows", []),
