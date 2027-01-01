@@ -9,7 +9,7 @@ import numpy as np
 from invoice_schema import UnifiedExtractionResult, bbox_from_pixels
 from PIL import Image
 
-from worker.models.base import ModelAdapter
+from worker.models.base import ModelAdapter, StageCallback
 from worker.models.chargrid import create_encodings, stack_chargrid_rgb
 from worker.pipeline.ocr import OcrEngine, OcrWord, PaddleOcrEngine
 from worker.pipeline.postprocess import NormalizedDetection, build_unified_result
@@ -79,11 +79,13 @@ class Yolov8xAdapter(ModelAdapter):
         page_paths: list[Path],
         *,
         document_id: str,
+        on_stage: StageCallback | None = None,
     ) -> UnifiedExtractionResult:
         self.load()
         trace = SpanRecorder()
         t0 = time.perf_counter()
         detections: list[NormalizedDetection] = []
+        total_pages = len(page_paths)
 
         for page_no, page_path in enumerate(page_paths, start=1):
             with Image.open(page_path) as img:
@@ -93,10 +95,14 @@ class Yolov8xAdapter(ModelAdapter):
                 )
                 img_rgb = np.array(resized, dtype=np.uint8)
 
+            if on_stage:
+                on_stage(f"page {page_no}/{total_pages} · paddleocr")
             with trace.span(f"model.p{page_no}.paddleocr", page=page_no):
                 ocr_words = self._ocr.extract(img_rgb)
             with trace.span(f"model.p{page_no}.chargrid_build", page=page_no):
                 stacked = stack_chargrid_rgb(img_rgb, ocr_words, self._encs)
+            if on_stage:
+                on_stage(f"page {page_no}/{total_pages} · yolo_infer")
             with trace.span(f"model.p{page_no}.yolo_infer", page=page_no):
                 results = self._model.predict(
                     stacked,

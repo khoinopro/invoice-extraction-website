@@ -24,6 +24,7 @@ export interface JobStatus {
   model: ModelName;
   model_version: string;
   status: "queued" | "processing" | "done" | "failed";
+  stage?: string | null;
   error?: string | null;
   latency_ms?: number | null;
 }

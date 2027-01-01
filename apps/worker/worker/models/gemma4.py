@@ -15,7 +15,7 @@ from invoice_schema import (
 )
 from PIL import Image
 
-from worker.models.base import ModelAdapter
+from worker.models.base import ModelAdapter, StageCallback
 from worker.models.vlm_common import (
     FOUR_PASS_SPECS,
     IMAGE_MAX_PIXELS_CANDIDATES,
@@ -196,6 +196,7 @@ class Gemma4Adapter(ModelAdapter):
         page_paths: list[Path],
         *,
         document_id: str,
+        on_stage: StageCallback | None = None,
     ) -> UnifiedExtractionResult:
         self.load()
         trace = SpanRecorder()
@@ -203,6 +204,7 @@ class Gemma4Adapter(ModelAdapter):
         all_fields: list[dict[str, Any]] = []
         all_items: list[dict[str, Any]] = []
         page_w, page_h = 1275.0, 1650.0
+        total_pages = len(page_paths)
 
         for page_no, page_path in enumerate(page_paths, start=1):
             with Image.open(page_path) as img:
@@ -211,7 +213,11 @@ class Gemma4Adapter(ModelAdapter):
                 img_np = np.array(rgb, dtype=np.uint8)
 
             pass_outputs: dict[str, dict[str, Any]] = {}
-            for pass_name, prompt, max_toks in FOUR_PASS_SPECS:
+            for pass_idx, (pass_name, prompt, max_toks) in enumerate(FOUR_PASS_SPECS, start=1):
+                if on_stage:
+                    on_stage(
+                        f"page {page_no}/{total_pages} · pass {pass_idx}/4 ({pass_name})"
+                    )
                 with trace.span(f"model.p{page_no}.{pass_name}", page=page_no) as meta:
                     pass_outputs[pass_name] = self._run_pass(
                         page_path,
@@ -221,6 +227,8 @@ class Gemma4Adapter(ModelAdapter):
                         span_meta=meta,
                     )
 
+            if on_stage:
+                on_stage(f"page {page_no}/{total_pages} · rapidocr_refine")
             with trace.span(f"model.p{page_no}.rapidocr_refine", page=page_no):
                 merged = merge_four_pass_docile(
                     pass_outputs["identity"],

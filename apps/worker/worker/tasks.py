@@ -69,7 +69,20 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
         timeout=15.0,
     ).raise_for_status()
 
+    def _set_stage(stage: str) -> None:
+        try:
+            httpx.patch(
+                f"{rest}/jobs",
+                headers=headers,
+                params={"id": f"eq.{job_id}"},
+                json={"stage": stage},
+                timeout=10.0,
+            )
+        except httpx.HTTPError:
+            pass
+
     try:
+        _set_stage("downloading_pdf")
         with trace.span("worker.download_pdf"):
             doc_resp = httpx.get(
                 f"{rest}/documents",
@@ -96,6 +109,7 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
             tmp_dir = Path(tmp)
             input_path = tmp_dir / f"input{suffix}"
             input_path.write_bytes(file_resp.content)
+            _set_stage("rendering_pdf")
             with trace.span("worker.render_pdf") as render_meta:
                 pages = render_document(input_path, tmp_dir / "pages", dpi=180)
                 render_meta["pages"] = len(pages)
@@ -103,15 +117,21 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
             model_lit = cast(ModelName, model_name)
             adapter = get_cached_adapter(model_lit)
             cold_start = getattr(adapter, "_model", None) is None
+            _set_stage("loading_model" if cold_start else "warming_model")
             with trace.span("worker.model_load", cold_start=cold_start):
                 adapter.load()
 
-            result = adapter.predict([p.image_path for p in pages], document_id=document_id)
+            result = adapter.predict(
+                [p.image_path for p in pages],
+                document_id=document_id,
+                on_stage=_set_stage,
+            )
             for span in result.meta.timings:
                 trace.spans.append(span)
 
             overlay_path: str | None = None
             page_records: list[dict[str, Any]] = []
+            _set_stage("rendering_overlays")
             with trace.span("worker.render_overlays", pages=len(pages)):
                 if pages:
                     up_headers: dict[str, str] = {
@@ -154,6 +174,7 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
         result.meta.cold_start = cold_start
         result.meta.timings = list(trace.spans)
 
+        _set_stage("saving_results")
         t_persist = time.perf_counter()
         if page_records:
             page_headers = dict(headers)
@@ -228,6 +249,7 @@ def _execute_extraction_job(job_id: str, document_id: str, model_name: str) -> d
             ).raise_for_status()
 
         done_iso = datetime.now(timezone.utc).isoformat()
+        _set_stage("done")
         httpx.patch(
             f"{rest}/jobs",
             headers=headers,

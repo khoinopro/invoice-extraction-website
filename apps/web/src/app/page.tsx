@@ -114,12 +114,15 @@ export default function HomePage() {
       setStatusMsg(`Queued job ${created.job_id.slice(0, 8)} (${model})...`);
       await refreshDocs(jwt);
 
-      // Poll job status until done or failed
-      for (let i = 0; i < 60; i++) {
-        await new Promise((r) => setTimeout(r, 2000));
+      // Poll job status until done or failed (up to 15 min for multi-page VLMs)
+      const startedMs = Date.now();
+      for (let i = 0; i < 300; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
         const pollJwt = (await getFreshToken()) ?? jwt;
         const job = await getJobStatus(pollJwt, created.job_id);
-        setStatusMsg(`Job status: ${job.status}...`);
+        const elapsedSec = Math.round((Date.now() - startedMs) / 1000);
+        const stageText = job.stage ? ` · ${job.stage}` : "";
+        setStatusMsg(`Job ${job.status}${stageText} · ${elapsedSec}s elapsed`);
         if (job.status === "done") {
           setStatusMsg(null);
           await refreshDocs(pollJwt);

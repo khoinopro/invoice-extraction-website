@@ -9,7 +9,7 @@ import numpy as np
 from invoice_schema import UnifiedExtractionResult, bbox_from_1000
 from PIL import Image
 
-from worker.models.base import ModelAdapter
+from worker.models.base import ModelAdapter, StageCallback
 from worker.pipeline.ocr import OcrEngine, OcrWord, PaddleOcrEngine
 from worker.pipeline.postprocess import NormalizedDetection, build_unified_result
 from worker.pipeline.spatial_merge import RawDetection, merge_spatial_tokens
@@ -131,6 +131,7 @@ class LayoutLMv3Adapter(ModelAdapter):
         page_paths: list[Path],
         *,
         document_id: str,
+        on_stage: StageCallback | None = None,
     ) -> UnifiedExtractionResult:
         self.load()
         import torch
@@ -139,12 +140,15 @@ class LayoutLMv3Adapter(ModelAdapter):
         trace = SpanRecorder()
         t0 = time.perf_counter()
         raw_detections: list[RawDetection] = []
+        total_pages = len(page_paths)
 
         for page_no, page_path in enumerate(page_paths, start=1):
             with Image.open(page_path) as img:
                 pil_rgb = img.convert("RGB")
                 img_np = np.array(pil_rgb, dtype=np.uint8)
 
+            if on_stage:
+                on_stage(f"page {page_no}/{total_pages} · paddleocr")
             with trace.span(f"model.p{page_no}.paddleocr", page=page_no):
                 ocr_words = self._ocr.extract(img_np)
                 tokens, boxes = ocr_words_to_layoutlm_boxes(
@@ -153,6 +157,8 @@ class LayoutLMv3Adapter(ModelAdapter):
             if not tokens:
                 continue
 
+            if on_stage:
+                on_stage(f"page {page_no}/{total_pages} · layoutlmv3_infer")
             with trace.span(f"model.p{page_no}.layoutlmv3_infer", page=page_no):
                 encoding = self._processor(
                     pil_rgb,
