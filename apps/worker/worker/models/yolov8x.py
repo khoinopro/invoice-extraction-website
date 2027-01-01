@@ -13,6 +13,7 @@ from worker.models.base import ModelAdapter
 from worker.models.chargrid import create_encodings, stack_chargrid_rgb
 from worker.pipeline.ocr import OcrEngine, OcrWord, PaddleOcrEngine
 from worker.pipeline.postprocess import NormalizedDetection, build_unified_result
+from worker.pipeline.tracing import SpanRecorder
 
 YOLO_WIDTH = 1280
 YOLO_HEIGHT = 1664
@@ -80,6 +81,7 @@ class Yolov8xAdapter(ModelAdapter):
         document_id: str,
     ) -> UnifiedExtractionResult:
         self.load()
+        trace = SpanRecorder()
         t0 = time.perf_counter()
         detections: list[NormalizedDetection] = []
 
@@ -91,14 +93,17 @@ class Yolov8xAdapter(ModelAdapter):
                 )
                 img_rgb = np.array(resized, dtype=np.uint8)
 
-            ocr_words = self._ocr.extract(img_rgb)
-            stacked = stack_chargrid_rgb(img_rgb, ocr_words, self._encs)
-            results = self._model.predict(
-                stacked,
-                imgsz=(YOLO_HEIGHT, YOLO_WIDTH),
-                conf=self.conf_threshold,
-                verbose=False,
-            )
+            with trace.span(f"model.p{page_no}.paddleocr", page=page_no):
+                ocr_words = self._ocr.extract(img_rgb)
+            with trace.span(f"model.p{page_no}.chargrid_build", page=page_no):
+                stacked = stack_chargrid_rgb(img_rgb, ocr_words, self._encs)
+            with trace.span(f"model.p{page_no}.yolo_infer", page=page_no):
+                results = self._model.predict(
+                    stacked,
+                    imgsz=(YOLO_HEIGHT, YOLO_WIDTH),
+                    conf=self.conf_threshold,
+                    verbose=False,
+                )
 
             for box in results[0].boxes:
                 xyxy = [float(v) for v in box.xyxy[0].tolist()]
@@ -118,13 +123,16 @@ class Yolov8xAdapter(ModelAdapter):
                     )
                 )
 
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        return build_unified_result(
-            detections,
-            document_id=document_id,
-            model="yolov8x",
-            model_version=self.version,
-            pages=len(page_paths),
-            latency_ms=latency_ms,
-            conf_threshold=self.conf_threshold,
-        )
+        with trace.span("model.postprocess"):
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            result = build_unified_result(
+                detections,
+                document_id=document_id,
+                model="yolov8x",
+                model_version=self.version,
+                pages=len(page_paths),
+                latency_ms=latency_ms,
+                conf_threshold=self.conf_threshold,
+            )
+        result.meta.timings = list(trace.spans)
+        return result

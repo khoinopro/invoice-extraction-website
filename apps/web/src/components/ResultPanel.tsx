@@ -1,8 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { LINE_ITEM_FIELDS } from "@invoice/schema";
+import { LINE_ITEM_FIELDS, type TraceSpan } from "@invoice/schema";
 import type { DocumentResultResponse, FieldRow } from "@/lib/api";
+
+function formatDuration(ms: number): string {
+  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
+  return `${ms}ms`;
+}
+
+function formatSpanDetail(span: TraceSpan): string {
+  const d = span.detail;
+  if (!d) return "";
+  const parts: string[] = [];
+  if (typeof d.tokens === "number") {
+    const maxPart = typeof d.max_tokens === "number" ? `/${d.max_tokens}` : "";
+    parts.push(`${d.tokens}${maxPart} tok`);
+  }
+  if (typeof d.tok_per_s === "number") {
+    parts.push(`${d.tok_per_s} tok/s`);
+  }
+  if (typeof d.pages === "number") {
+    parts.push(`${d.pages} pg`);
+  }
+  if (d.cold_start === true) {
+    parts.push("cold start");
+  } else if (d.cold_start === false) {
+    parts.push("warm");
+  }
+  return parts.join(" · ");
+}
 
 interface ResultPanelProps {
   data: DocumentResultResponse;
@@ -19,9 +46,12 @@ export function ResultPanel({
   onSaveField,
   onExport,
 }: ResultPanelProps) {
-  const [tab, setTab] = useState<"fields" | "items" | "json">("fields");
+  const [tab, setTab] = useState<"fields" | "items" | "trace" | "json">("fields");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+
+  const timings = data.result.meta.timings ?? [];
+  const totalTraceMs = timings.reduce((acc, s) => acc + s.duration_ms, 0);
 
   const warningsByField = new Map<string, string[]>();
   for (const w of data.warnings) {
@@ -89,6 +119,13 @@ export function ResultPanel({
           onClick={() => setTab("items")}
         >
           Line Items ({data.result.line_items.length})
+        </button>
+        <button
+          type="button"
+          className={tab === "trace" ? "tab active" : "tab"}
+          onClick={() => setTab("trace")}
+        >
+          Trace ({timings.length})
         </button>
         <button
           type="button"
@@ -190,6 +227,77 @@ export function ResultPanel({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {tab === "trace" && (
+        <div className="table-wrap">
+          {timings.length === 0 ? (
+            <p className="muted" style={{ padding: "0.75rem 0" }}>
+              No timing trace recorded for this document (processed before tracing was enabled).
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                <span className="muted">
+                  Total traced: <strong>{formatDuration(totalTraceMs)}</strong>
+                </span>
+                {data.result.meta.cold_start != null && (
+                  <span className={data.result.meta.cold_start ? "badge warn" : "badge ok"}>
+                    {data.result.meta.cold_start ? "Cold start" : "Warm container"}
+                  </span>
+                )}
+              </div>
+              {timings.map((span, idx) => {
+                const pct = totalTraceMs > 0 ? (span.duration_ms / totalTraceMs) * 100 : 0;
+                const detailText = formatSpanDetail(span);
+                const isSlowest =
+                  totalTraceMs > 0 &&
+                  span.duration_ms === Math.max(...timings.map((s) => s.duration_ms));
+                return (
+                  <div
+                    key={`${span.step}-${idx}`}
+                    style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: "0.85rem",
+                        gap: "0.5rem",
+                      }}
+                    >
+                      <span>
+                        <code>{span.step}</code>
+                        {detailText ? <span className="muted"> · {detailText}</span> : null}
+                      </span>
+                      <span style={{ whiteSpace: "nowrap" }}>
+                        <strong>{formatDuration(span.duration_ms)}</strong>{" "}
+                        <span className="muted">({pct.toFixed(1)}%)</span>
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        height: 8,
+                        borderRadius: 4,
+                        background: "var(--border)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${Math.max(pct, span.duration_ms > 0 ? 1.5 : 0)}%`,
+                          height: "100%",
+                          background: isSlowest ? "#d97706" : "#2563eb",
+                          borderRadius: 4,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

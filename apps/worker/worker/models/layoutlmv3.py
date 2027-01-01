@@ -13,6 +13,7 @@ from worker.models.base import ModelAdapter
 from worker.pipeline.ocr import OcrEngine, OcrWord, PaddleOcrEngine
 from worker.pipeline.postprocess import NormalizedDetection, build_unified_result
 from worker.pipeline.spatial_merge import RawDetection, merge_spatial_tokens
+from worker.pipeline.tracing import SpanRecorder
 
 BASE_MODEL_NAME = "microsoft/layoutlmv3-base"
 
@@ -135,6 +136,7 @@ class LayoutLMv3Adapter(ModelAdapter):
         import torch
         import torch.nn.functional as nnf
 
+        trace = SpanRecorder()
         t0 = time.perf_counter()
         raw_detections: list[RawDetection] = []
 
@@ -143,83 +145,91 @@ class LayoutLMv3Adapter(ModelAdapter):
                 pil_rgb = img.convert("RGB")
                 img_np = np.array(pil_rgb, dtype=np.uint8)
 
-            ocr_words = self._ocr.extract(img_np)
-            tokens, boxes = ocr_words_to_layoutlm_boxes(ocr_words, pil_rgb.width, pil_rgb.height)
+            with trace.span(f"model.p{page_no}.paddleocr", page=page_no):
+                ocr_words = self._ocr.extract(img_np)
+                tokens, boxes = ocr_words_to_layoutlm_boxes(
+                    ocr_words, pil_rgb.width, pil_rgb.height
+                )
             if not tokens:
                 continue
 
-            encoding = self._processor(
-                pil_rgb,
-                tokens,
-                boxes=boxes,
-                max_length=512,
-                stride=128,
-                padding="max_length",
-                truncation=True,
-                return_overflowing_tokens=True,
-                return_offsets_mapping=True,
-                return_tensors="pt",
-            )
-
-            best_per_word: dict[int, dict[str, Any]] = {}
-            for chunk_idx in range(len(encoding.input_ids)):
-                with torch.no_grad():
-                    inputs = {
-                        k: encoding[k][chunk_idx].unsqueeze(0).to(self._device)
-                        for k in ("input_ids", "attention_mask", "bbox", "pixel_values")
-                    }
-                    logits, _ = self._model(**inputs)
-                    probs = nnf.softmax(logits.squeeze(0), dim=-1).cpu().numpy()
-                    pred_ids = logits.argmax(dim=-1).squeeze(0).cpu().tolist()
-
-                offsets = encoding["offset_mapping"][chunk_idx]
-                chunk_boxes = encoding["bbox"][chunk_idx]
-                for tok_idx, word_id in enumerate(encoding.word_ids(chunk_idx)):
-                    if word_id is None or int(offsets[tok_idx][0]) != 0:
-                        continue
-                    label_id = int(pred_ids[tok_idx])
-                    prob = float(probs[tok_idx][label_id])
-                    if word_id not in best_per_word or prob > best_per_word[word_id]["prob"]:
-                        best_per_word[word_id] = {
-                            "label": self._id2label.get(label_id, "O"),
-                            "prob": prob,
-                            "box": [float(v) for v in chunk_boxes[tok_idx].tolist()],
-                            "text": tokens[word_id],
-                        }
-
-            for word_id in sorted(best_per_word.keys()):
-                item = best_per_word[word_id]
-                if item["label"] == "O" or item["prob"] <= self.conf_threshold:
-                    continue
-                raw_detections.append(
-                    RawDetection(
-                        label=item["label"],
-                        text=item["text"],
-                        bbox=item["box"],
-                        confidence=item["prob"],
-                        page=page_no,
-                    )
+            with trace.span(f"model.p{page_no}.layoutlmv3_infer", page=page_no):
+                encoding = self._processor(
+                    pil_rgb,
+                    tokens,
+                    boxes=boxes,
+                    max_length=512,
+                    stride=128,
+                    padding="max_length",
+                    truncation=True,
+                    return_overflowing_tokens=True,
+                    return_offsets_mapping=True,
+                    return_tensors="pt",
                 )
 
-        merged = merge_spatial_tokens(raw_detections, conf_threshold=self.conf_threshold)
-        normalized_dets = [
-            NormalizedDetection(
-                label=m.label,
-                text=m.text,
-                bbox=bbox_from_1000(m.bbox),
-                confidence=m.confidence,
-                page=m.page,
-            )
-            for m in merged
-        ]
+                best_per_word: dict[int, dict[str, Any]] = {}
+                for chunk_idx in range(len(encoding.input_ids)):
+                    with torch.no_grad():
+                        inputs = {
+                            k: encoding[k][chunk_idx].unsqueeze(0).to(self._device)
+                            for k in ("input_ids", "attention_mask", "bbox", "pixel_values")
+                        }
+                        logits, _ = self._model(**inputs)
+                        probs = nnf.softmax(logits.squeeze(0), dim=-1).cpu().numpy()
+                        pred_ids = logits.argmax(dim=-1).squeeze(0).cpu().tolist()
 
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        return build_unified_result(
-            normalized_dets,
-            document_id=document_id,
-            model="layoutlmv3",
-            model_version=self.version,
-            pages=len(page_paths),
-            latency_ms=latency_ms,
-            conf_threshold=self.conf_threshold,
-        )
+                    offsets = encoding["offset_mapping"][chunk_idx]
+                    chunk_boxes = encoding["bbox"][chunk_idx]
+                    for tok_idx, word_id in enumerate(encoding.word_ids(chunk_idx)):
+                        if word_id is None or int(offsets[tok_idx][0]) != 0:
+                            continue
+                        label_id = int(pred_ids[tok_idx])
+                        prob = float(probs[tok_idx][label_id])
+                        if word_id not in best_per_word or prob > best_per_word[word_id]["prob"]:
+                            best_per_word[word_id] = {
+                                "label": self._id2label.get(label_id, "O"),
+                                "prob": prob,
+                                "box": [float(v) for v in chunk_boxes[tok_idx].tolist()],
+                                "text": tokens[word_id],
+                            }
+
+                for word_id in sorted(best_per_word.keys()):
+                    item = best_per_word[word_id]
+                    if item["label"] == "O" or item["prob"] <= self.conf_threshold:
+                        continue
+                    raw_detections.append(
+                        RawDetection(
+                            label=item["label"],
+                            text=item["text"],
+                            bbox=item["box"],
+                            confidence=item["prob"],
+                            page=page_no,
+                        )
+                    )
+
+        with trace.span("model.spatial_merge"):
+            merged = merge_spatial_tokens(raw_detections, conf_threshold=self.conf_threshold)
+            normalized_dets = [
+                NormalizedDetection(
+                    label=m.label,
+                    text=m.text,
+                    bbox=bbox_from_1000(m.bbox),
+                    confidence=m.confidence,
+                    page=m.page,
+                )
+                for m in merged
+            ]
+
+        with trace.span("model.postprocess"):
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            result = build_unified_result(
+                normalized_dets,
+                document_id=document_id,
+                model="layoutlmv3",
+                model_version=self.version,
+                pages=len(page_paths),
+                latency_ms=latency_ms,
+                conf_threshold=self.conf_threshold,
+            )
+        result.meta.timings = list(trace.spans)
+        return result

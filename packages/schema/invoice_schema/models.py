@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -121,9 +121,17 @@ class ValidationWarning(BaseModel):
     message: str
 
 
+class TraceSpan(BaseModel):
+    step: str
+    duration_ms: int = Field(ge=0)
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
 class ExtractionMeta(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0)
     pages: int = Field(default=1, ge=1)
+    cold_start: bool | None = None
+    timings: list[TraceSpan] = Field(default_factory=list)
 
 
 class UnifiedExtractionResult(BaseModel):

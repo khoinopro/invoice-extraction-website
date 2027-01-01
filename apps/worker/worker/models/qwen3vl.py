@@ -25,6 +25,7 @@ from worker.models.vlm_common import (
     try_parse_json,
 )
 from worker.pipeline.ocr import OcrEngine, RapidOcrEngine
+from worker.pipeline.tracing import SpanRecorder
 
 QWEN3VL_BASE_MODEL_ID = "unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit"
 
@@ -91,6 +92,8 @@ class Qwen3VLAdapter(ModelAdapter):
         pass_name: str,
         prompt: str,
         max_new_tokens: int,
+        *,
+        span_meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         import torch
         from transformers import StoppingCriteriaList
@@ -153,9 +156,15 @@ class Qwen3VLAdapter(ModelAdapter):
                 gen_tokens = out_ids[0][prompt_len:]
                 decoded = self._processor.decode(gen_tokens, skip_special_tokens=True)
                 elapsed = time.perf_counter() - t_pass
+                n_toks = len(gen_tokens)
+                tok_per_s = round(n_toks / elapsed, 2) if elapsed > 0 else 0.0
+                if span_meta is not None:
+                    span_meta["tokens"] = n_toks
+                    span_meta["max_tokens"] = max_new_tokens
+                    span_meta["tok_per_s"] = tok_per_s
                 print(
-                    f"[qwen3vl] pass={pass_name} tokens={len(gen_tokens)}/{max_new_tokens} "
-                    f"elapsed={elapsed:.1f}s",
+                    f"[qwen3vl] pass={pass_name} tokens={n_toks}/{max_new_tokens} "
+                    f"elapsed={elapsed:.1f}s ({tok_per_s:.1f} tok/s)",
                     flush=True,
                 )
                 return try_parse_json(decoded)
@@ -171,6 +180,7 @@ class Qwen3VLAdapter(ModelAdapter):
         document_id: str,
     ) -> UnifiedExtractionResult:
         self.load()
+        trace = SpanRecorder()
         t0 = time.perf_counter()
         all_fields: list[dict[str, Any]] = []
         all_items: list[dict[str, Any]] = []
@@ -184,30 +194,40 @@ class Qwen3VLAdapter(ModelAdapter):
 
             pass_outputs: dict[str, dict[str, Any]] = {}
             for pass_name, prompt, max_toks in FOUR_PASS_SPECS:
-                pass_outputs[pass_name] = self._run_pass(page_path, pass_name, prompt, max_toks)
+                with trace.span(f"model.p{page_no}.{pass_name}", page=page_no) as meta:
+                    pass_outputs[pass_name] = self._run_pass(
+                        page_path,
+                        pass_name,
+                        prompt,
+                        max_toks,
+                        span_meta=meta,
+                    )
 
-            merged = merge_four_pass_docile(
-                pass_outputs["identity"],
-                pass_outputs["amounts"],
-                pass_outputs["tax_details"],
-                pass_outputs["line_items"],
-                page_no=page_no,
+            with trace.span(f"model.p{page_no}.rapidocr_refine", page=page_no):
+                merged = merge_four_pass_docile(
+                    pass_outputs["identity"],
+                    pass_outputs["amounts"],
+                    pass_outputs["tax_details"],
+                    pass_outputs["line_items"],
+                    page_no=page_no,
+                )
+                ocr_words = self._ocr.extract(img_np)
+                refined = refine_docile_bboxes_with_ocr(merged, ocr_words)
+                all_fields.extend(refined["field_extractions"])
+                all_items.extend(refined["line_item_extractions"])
+
+        with trace.span("model.postprocess"):
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            unified = from_docile(
+                {"field_extractions": all_fields, "line_item_extractions": all_items},
+                document_id=document_id,
+                model="qwen3vl",
+                model_version=self.version,
+                page_width=page_w,
+                page_height=page_h,
+                latency_ms=latency_ms,
             )
-            ocr_words = self._ocr.extract(img_np)
-            refined = refine_docile_bboxes_with_ocr(merged, ocr_words)
-            all_fields.extend(refined["field_extractions"])
-            all_items.extend(refined["line_item_extractions"])
-
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        unified = from_docile(
-            {"field_extractions": all_fields, "line_item_extractions": all_items},
-            document_id=document_id,
-            model="qwen3vl",
-            model_version=self.version,
-            page_width=page_w,
-            page_height=page_h,
-            latency_ms=latency_ms,
-        )
-        normalized = normalize_result(unified)
-        normalized.warnings = validate_extraction(normalized)
+            normalized = normalize_result(unified)
+            normalized.warnings = validate_extraction(normalized)
+        normalized.meta.timings = list(trace.spans)
         return normalized

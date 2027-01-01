@@ -71,9 +71,17 @@ export interface ValidationWarning {
   message: string;
 }
 
+export interface TraceSpan {
+  step: string;
+  duration_ms: number;
+  detail?: Record<string, unknown>;
+}
+
 export interface ExtractionMeta {
   latency_ms?: number | null;
   pages: number;
+  cold_start?: boolean | null;
+  timings?: TraceSpan[];
 }
 
 export interface UnifiedExtractionResult {
