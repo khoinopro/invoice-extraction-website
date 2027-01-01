@@ -56,8 +56,9 @@ class Qwen3VLAdapter(ModelAdapter):
         os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
         os.environ["TORCH_COMPILE_DISABLE"] = "1"
         os.environ["TORCHDYNAMO_DISABLE"] = "1"
-        from peft import PeftModel
-        from unsloth import FastVisionModel
+        from unsloth import FastVisionModel  # noqa: I001 - must precede peft/transformers
+
+        from peft import PeftModel  # noqa: I001
 
         base_model, processor = FastVisionModel.from_pretrained(
             self.base_model_id,

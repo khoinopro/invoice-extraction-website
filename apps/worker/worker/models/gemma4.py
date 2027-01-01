@@ -58,9 +58,10 @@ class Gemma4Adapter(ModelAdapter):
         os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
         os.environ["TORCH_COMPILE_DISABLE"] = "1"
         os.environ["TORCHDYNAMO_DISABLE"] = "1"
-        import torch
-        from peft import PeftModel
-        from unsloth import FastVisionModel
+        from unsloth import FastVisionModel  # noqa: I001 - must precede peft/transformers
+
+        import torch  # noqa: I001
+        from peft import PeftModel  # noqa: I001
 
         use_bf16 = (
             self.base_model_id == GEMMA4_BASE_MODEL_ID

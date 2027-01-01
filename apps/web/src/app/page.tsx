@@ -116,8 +116,8 @@ export default function HomePage() {
 
       // Poll job status until done or failed (up to 15 min for multi-page VLMs)
       const startedMs = Date.now();
-      for (let i = 0; i < 300; i++) {
-        await new Promise((r) => setTimeout(r, 3000));
+      for (let i = 0; i < 180; i++) {
+        await new Promise((r) => setTimeout(r, 5000));
         const pollJwt = (await getFreshToken()) ?? jwt;
         const job = await getJobStatus(pollJwt, created.job_id);
         const elapsedSec = Math.round((Date.now() - startedMs) / 1000);

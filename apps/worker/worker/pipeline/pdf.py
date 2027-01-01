@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
 
@@ -42,9 +43,10 @@ def render_document(
     if suffix != ".pdf":
         raise ValueError(f"Unsupported input file type: {suffix}")
 
-    import fitz
+    import pymupdf
 
-    doc = fitz.open(str(input_path))
+    pm: Any = pymupdf
+    doc = pm.open(str(input_path))
     try:
         if doc.is_encrypted:
             raise ValueError("Encrypted PDFs are not supported.")
@@ -52,7 +54,7 @@ def render_document(
             raise ValueError(f"PDF has {len(doc)} pages (max allowed: {max_pages}).")
 
         zoom = dpi / 72.0
-        matrix = fitz.Matrix(zoom, zoom)
+        matrix = pm.Matrix(zoom, zoom)
         pages: list[RenderedPage] = []
         for idx, page in enumerate(doc, start=1):
             pix = page.get_pixmap(matrix=matrix)
