@@ -121,7 +121,7 @@ vllm_image = (
         "qwen-vl-utils>=0.0.8",
         "vllm>=0.19.0",
     )
-    .run_commands("pip install --upgrade 'transformers>=5.5.0'")
+    .run_commands("pip install 'transformers==5.14.1'")
     .add_local_dir("packages/schema", remote_path="/app/packages/schema", copy=True)
     .add_local_dir("apps/worker/worker", remote_path="/app/apps/worker/worker", copy=True)
     .add_local_file(
