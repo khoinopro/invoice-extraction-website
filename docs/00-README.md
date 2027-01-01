@@ -19,6 +19,7 @@ Web app: user uploads an invoice PDF → 4 fine-tuned models extract key fields 
 | [12-agent-harness.md](12-agent-harness.md) | AI-assisted workflow: context, tools, verification, observability, guardrails |
 | [13-deployment-guide.md](13-deployment-guide.md) | Step-by-step deployment runbook (Phase 1 CPU on Render/Vercel/Cloudflare → Phase 2 GPU on Modal) |
 | [14-observability-and-tracing.md](14-observability-and-tracing.md) | End-to-end pipeline tracing plan (built-in timing waterfall, live stages, optional OpenTelemetry) |
+| [15-vlm-inference-optimization.md](15-vlm-inference-optimization.md) | Merge-once LoRA + vLLM with Automatic Prefix Caching plan for 8–10× faster VLM inference |
 
 ## Reference folders (in workspace)
 | Folder | Role |

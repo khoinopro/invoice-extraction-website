@@ -24,6 +24,7 @@ from worker.models.vlm_common import (
     refine_docile_bboxes_with_ocr,
     try_parse_json,
 )
+from worker.models.vlm_vllm import VllmFourPassRunner
 from worker.pipeline.ocr import OcrEngine, RapidOcrEngine
 from worker.pipeline.tracing import SpanRecorder
 
@@ -51,9 +52,23 @@ class Gemma4Adapter(ModelAdapter):
         self._ocr: OcrEngine = ocr or RapidOcrEngine()
         self._model: Any = None
         self._processor: Any = None
+        self._vllm: VllmFourPassRunner | None = None
+
+    def _vllm_merged_dir(self) -> Path | None:
+        if os.getenv("USE_VLLM", "").strip().lower() not in ("1", "true", "yes"):
+            return None
+        raw = os.getenv("VLLM_MERGED_DIR", "/vol/merged/gemma4").strip()
+        path = Path(raw)
+        return path if (path / "config.json").exists() else None
 
     def load(self) -> None:
-        if self._model is not None:
+        if self._vllm is not None or self._model is not None:
+            return
+        merged_dir = self._vllm_merged_dir()
+        if merged_dir is not None:
+            self._vllm = VllmFourPassRunner(merged_dir, model_label="gemma4")
+            self._vllm.load()
+            self._model = self._vllm
             return
         os.environ["UNSLOTH_COMPILE_DISABLE"] = "1"
         os.environ["TORCH_COMPILE_DISABLE"] = "1"
@@ -213,20 +228,31 @@ class Gemma4Adapter(ModelAdapter):
                 page_w, page_h = float(rgb.width), float(rgb.height)
                 img_np = np.array(rgb, dtype=np.uint8)
 
-            pass_outputs: dict[str, dict[str, Any]] = {}
-            for pass_idx, (pass_name, prompt, max_toks) in enumerate(FOUR_PASS_SPECS, start=1):
-                if on_stage:
-                    on_stage(
-                        f"page {page_no}/{total_pages} · pass {pass_idx}/4 ({pass_name})"
-                    )
-                with trace.span(f"model.p{page_no}.{pass_name}", page=page_no) as meta:
-                    pass_outputs[pass_name] = self._run_pass(
-                        page_path,
-                        pass_name,
-                        prompt,
-                        max_toks,
-                        span_meta=meta,
-                    )
+            if self._vllm is not None:
+                pass_outputs = self._vllm.run_page(
+                    page_path,
+                    page_no=page_no,
+                    total_pages=total_pages,
+                    trace=trace,
+                    on_stage=on_stage,
+                )
+            else:
+                pass_outputs = {}
+                for pass_idx, (pass_name, prompt, max_toks) in enumerate(
+                    FOUR_PASS_SPECS, start=1
+                ):
+                    if on_stage:
+                        on_stage(
+                            f"page {page_no}/{total_pages} · pass {pass_idx}/4 ({pass_name})"
+                        )
+                    with trace.span(f"model.p{page_no}.{pass_name}", page=page_no) as meta:
+                        pass_outputs[pass_name] = self._run_pass(
+                            page_path,
+                            pass_name,
+                            prompt,
+                            max_toks,
+                            span_meta=meta,
+                        )
 
             if on_stage:
                 on_stage(f"page {page_no}/{total_pages} · rapidocr_refine")

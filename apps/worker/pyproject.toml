@@ -62,6 +62,8 @@ module = [
     "ultralytics.*",
     "unsloth",
     "unsloth.*",
+    "vllm",
+    "vllm.*",
 ]
 ignore_missing_imports = true
 
