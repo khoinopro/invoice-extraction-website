@@ -50,6 +50,8 @@ module = [
     "paddleocr.*",
     "peft",
     "peft.*",
+    "pymupdf",
+    "pymupdf.*",
     "rapidocr_onnxruntime",
     "rapidocr_onnxruntime.*",
     "torch",
